@@ -1,0 +1,311 @@
+/**
+ * Central registry of all AI prompts used in the CLI pipeline.
+ * Both the AI providers and the admin UI import from here.
+ *
+ * Template variables use {variableName} syntax — they're replaced
+ * at runtime by the provider before sending to Claude.
+ */
+
+export interface PromptDefinition {
+  id: string;
+  name: string;
+  source: string;
+  command: string;
+  description: string;
+  hasTools: boolean;
+  maxTurns: number;
+  template: string;
+}
+
+// ---------------------------------------------------------------------------
+// Chapter Processing (pnpm process-chapter)
+// ---------------------------------------------------------------------------
+
+export const SPLIT_INTO_SECTIONS: PromptDefinition = {
+  id: "split-into-sections",
+  name: "Split Into Sections",
+  source: "src/lib/ai/claude-provider.ts",
+  command: "pnpm process-chapter",
+  description:
+    "Splits a chapter's raw text into logical reading sections with titles, descriptions, and definition links.",
+  hasTools: false,
+  maxTurns: 3,
+  template: `You are processing a philosophy text for a reading platform. Split this text into logical sections.
+
+For each section, provide:
+- sectionKey: a URL-friendly identifier (lowercase, hyphens, e.g., "wonder-intro")
+- title: a short descriptive title
+- description: a 1-2 sentence summary of the section
+- markdownContent: the section's text with definition links added as [term](#def-slug) for philosophical terms, proper nouns, and vocabulary that would benefit from a definition
+
+Return ONLY a JSON array of sections in order. No other text.
+
+TEXT:
+{rawText}`,
+};
+
+export const IDENTIFY_TERMS: PromptDefinition = {
+  id: "identify-terms",
+  name: "Identify Terms",
+  source: "src/lib/ai/claude-provider.ts",
+  command: "pnpm process-chapter",
+  description:
+    "Identifies philosophical terms, proper nouns, and advanced vocabulary that need definitions. Flags non-standard usage.",
+  hasTools: false,
+  maxTurns: 3,
+  template: `Identify philosophical terms, proper nouns, and advanced vocabulary in this text that would benefit from definitions. For each term:
+- term: the word/phrase
+- slug: URL-friendly version
+- sectionKey: which section it first appears in
+- surroundingContext: the sentence or phrase where it appears
+- nonStandardUsage: boolean — true if the author appears to use this term in a non-standard or specialized way that differs from its commonly understood modern meaning; false if the author uses it in the standard way
+
+Return ONLY a JSON array. No other text.
+
+TEXT:
+{allContent}`,
+};
+
+export const GENERATE_DEFINITIONS: PromptDefinition = {
+  id: "generate-definitions",
+  name: "Generate Definitions (3-Layer)",
+  source: "src/lib/ai/claude-provider.ts",
+  command: "pnpm process-chapter",
+  description:
+    "Generates three layers of definitions: global (neutral, modern), book-level (author-specific), and in-context (passage-specific). Looks up existing definitions first via CLI tools.",
+  hasTools: true,
+  maxTurns: 10,
+  template: `Before generating definitions, you MUST look up each term to check if a global definition already exists. Use this command:
+
+  npx tsx cli/lib/lookup.ts definition <slug>
+
+For each term:
+- If a global definition already exists, REUSE it exactly as-is for the "description" field. Do not modify it.
+- If no global definition exists, generate a new one following the guidelines below.
+- Always generate a new "bookDescription" (if the author's usage differs from standard) and new "inContext" per occurrence regardless.
+
+You can also search for related terms:
+  npx tsx cli/lib/lookup.ts search <query>
+
+And check what terms have already been defined for this book:
+  npx tsx cli/lib/lookup.ts book-terms {bookId}
+
+Generate definitions for a philosophy reading platform. The author is {authorName}. For each term, generate THREE layers of definition:
+
+1. "description" (global definition, 100-200 words): Write a clear, modern, commonly-understood definition of this term as it is generally used in philosophy today. This should be what an educated person in 2026 would understand the term to mean. Write it so an 8th grader could understand it, but accurately enough that a college philosophy student would respect it. Do NOT bias this definition toward how any specific author uses the term. This is the general, widely-accepted meaning.
+
+2. "bookDescription" (book-level definition, optional, 50-100 words): If this author uses this term in a way that differs meaningfully from the modern standard definition, write a brief explanation of how THIS AUTHOR uses the term in THIS BOOK. Start with "In this work, {authorName} uses [term] to mean..." If the author uses the term in the standard modern way, set this to null. Terms marked [NON-STANDARD USAGE] are likely candidates for a bookDescription.
+
+3. "inContext" per occurrence (50-100 words): For each section where the term appears, write what the author means by this term IN THIS SPECIFIC PASSAGE. Rephrase the concept in different words to help the reader understand the sentence they just read. Start with "Here, {authorName}..."
+
+Return ONLY a JSON array:
+[{{
+  "term": "string",
+  "slug": "string",
+  "description": "global definition...",
+  "bookDescription": "In this work, {authorName} uses..." or null,
+  "type": "text",
+  "occurrences": [{{ "sectionKey": "string", "inContext": "Here, {authorName}...", "anchorId": "def-{{slug}}" or "def-{{slug}}-{{n}}" for repeats }}]
+}}]
+
+No other text.
+
+SECTIONS:
+{sectionContext}
+
+TERMS TO DEFINE:
+{termList}`,
+};
+
+export const SUGGEST_VIDEO_MATCHES: PromptDefinition = {
+  id: "suggest-video-matches",
+  name: "Suggest Video Matches",
+  source: "src/lib/ai/claude-provider.ts",
+  command: "pnpm process-chapter",
+  description:
+    "Matches ambient background videos to text sections based on thematic relevance and mood.",
+  hasTools: false,
+  maxTurns: 3,
+  template: `Match ambient background videos to philosophical text sections based on thematic relevance and mood.
+
+SECTIONS:
+{sectionList}
+
+AVAILABLE VIDEOS:
+{videoList}
+
+For each section, suggest the best matching video. Return ONLY a JSON array:
+[{{ sectionKey: string, videoId: string, confidence: number (0-1), reasoning: string }}]
+
+No other text.`,
+};
+
+// ---------------------------------------------------------------------------
+// Import Pipeline (pnpm import-book)
+// ---------------------------------------------------------------------------
+
+export const DETECT_STRUCTURE: PromptDefinition = {
+  id: "detect-structure",
+  name: "Detect Work Structure",
+  source: "cli/lib/structure-detector.ts",
+  command: "pnpm import-book",
+  description:
+    "Classifies the structure type of a philosophical text (chapters, dialogues, aphorisms, etc.) and recommends whether parser splits need improvement.",
+  hasTools: false,
+  maxTurns: 3,
+  template: `You are a specialist in the structure of philosophical texts. Given the opening of a work and the chapter titles extracted by an automated parser, classify the work's structure.
+
+OPENING TEXT (first ~2000 characters):
+{opening}
+
+CHAPTERS FOUND BY PARSER ({count} total):
+{chapterList}
+
+Classify this work using exactly one of these structure types:
+- "chapters" — standard numbered or titled chapters
+- "books" — divided into Books (common in ancient/early modern philosophy)
+- "dialogues" — Platonic-style dialogues or conversational structure
+- "letters" — epistolary works (e.g., Seneca's Letters, Descartes' correspondence)
+- "meditations" — numbered meditations or reflections (e.g., Marcus Aurelius, Descartes)
+- "aphorisms" — short numbered aphoristic sections (e.g., Nietzsche, Wittgenstein's Tractatus fragments)
+- "propositions" — axiomatic/propositional structure (e.g., Spinoza's Ethics, Wittgenstein's Tractatus)
+- "continuous" — a single continuous text with no clear divisions
+
+Return ONLY a JSON object with these fields:
+{{
+  "structureType": "<one of the types above>",
+  "divisionLabel": "<UI label, e.g. 'Chapter', 'Book', 'Letter', 'Meditation', 'Part'>",
+  "confidence": <number 0-1>,
+  "reasoning": "<brief explanation of your classification>",
+  "suggestedRestructure": <true if the parser's chapter splits look wrong or if it failed to find any>
+}}
+
+No other text.`,
+};
+
+export const RESTRUCTURE_CHAPTERS: PromptDefinition = {
+  id: "restructure-chapters",
+  name: "Restructure Chapters",
+  source: "cli/lib/structure-detector.ts",
+  command: "pnpm import-book",
+  description:
+    "Re-splits a text into logical divisions when the automated parser's chapter detection was wrong or found nothing.",
+  hasTools: false,
+  maxTurns: 3,
+  template: `You are restructuring a philosophical text into logical divisions. The work has been classified as having a "{structureType}" structure.
+
+Your task: read the full text below and identify every logical division point. Return the complete text split into ordered chapters/sections.
+
+Rules:
+- Preserve ALL of the original text — do not summarize or truncate.
+- Each division should have a descriptive title.
+- For "books" structure: look for "BOOK I", "BOOK II", etc.
+- For "meditations": look for numbered meditations or reflections.
+- For "letters": look for salutations, letter numbers, or addressees.
+- For "dialogues": look for named dialogues or dramatic scene changes.
+- For "aphorisms": group related aphorisms into thematic sections.
+- For "propositions": group by proposition numbers or parts.
+- For "chapters": look for chapter headings, numbers, or Roman numerals.
+- For "continuous": split at major thematic transitions (aim for 3-10 divisions).
+
+Return ONLY a JSON array of objects:
+[
+  {{ "title": "...", "content": "...", "order": 1 }},
+  {{ "title": "...", "content": "...", "order": 2 }},
+  ...
+]
+
+No other text.
+
+FULL TEXT:
+{fullText}`,
+};
+
+export const GENERATE_BOOK_METADATA: PromptDefinition = {
+  id: "generate-book-metadata",
+  name: "Generate Book Metadata",
+  source: "cli/lib/structure-detector.ts",
+  command: "pnpm import-book",
+  description:
+    "Generates rich catalog metadata for an imported book: description, era, tradition, topics, and categories.",
+  hasTools: false,
+  maxTurns: 3,
+  template: `You are a philosophy scholar generating catalog metadata for a reading platform.
+
+Book: "{title}" by {author}
+
+Sample text (first ~3000 characters):
+{sample}
+
+Generate rich metadata for this work. Return ONLY a JSON object:
+{{
+  "description": "<2-4 sentence description of the work suitable for a library catalog — what it's about, why it matters, its place in the philosophical tradition>",
+  "era": "<exactly one of: Ancient, Medieval, Early Modern, Modern, Contemporary>",
+  "tradition": "<primary tradition, e.g.: Western, Eastern, Islamic, Indian, Chinese, African>",
+  "topics": ["<3-6 philosophical topics, e.g.: metaphysics, ethics, epistemology, logic, political philosophy, aesthetics, philosophy of mind>"],
+  "categories": ["<1-3 broader categories for browsing, e.g.: Stoicism, Existentialism, Rationalism, Empiricism, Phenomenology, Pragmatism, Analytic Philosophy>"]
+}}
+
+No other text.`,
+};
+
+// ---------------------------------------------------------------------------
+// Book Review (pnpm review-book)
+// ---------------------------------------------------------------------------
+
+export const REVIEW_BOOK: PromptDefinition = {
+  id: "review-book",
+  name: "Review Book Definitions",
+  source: "cli/review-book.ts",
+  command: "pnpm review-book",
+  description:
+    "Reviews all definitions for a processed book, checking for accuracy, consistency, bias, missing book-level definitions, and accessibility.",
+  hasTools: true,
+  maxTurns: 20,
+  template: `You are reviewing the definitions for the book "{title}" by {author} on a philosophy reading platform.
+
+This platform has three layers of definitions:
+1. GLOBAL: A neutral, modern, commonly-understood definition. Should be accessible to an 8th grader but respected by college students. Must NOT be biased toward any specific author.
+2. BOOK-LEVEL: How this specific author uses the term in this specific book. Only needed when the author's usage differs from the modern standard.
+3. IN-CONTEXT: What the author means in a specific passage (not shown here — we're reviewing the first two layers).
+
+You can look up full definition details with:
+  npx tsx cli/lib/lookup.ts definition <slug>
+
+You can see all terms for this book with:
+  npx tsx cli/lib/lookup.ts book-terms {bookId}
+
+Review the following definitions for:
+1. ACCURACY: Are the global definitions correct and neutral?
+2. CONSISTENCY: Are they consistent across the book? Does the same concept get described the same way?
+3. BIAS: Are any global definitions biased toward this specific author rather than being truly global?
+4. MISSING BOOK-LEVEL: Should any terms have a book-level definition that currently don't?
+5. UNNECESSARY BOOK-LEVEL: Do any terms have a book-level definition that isn't needed (author uses the standard meaning)?
+6. ACCESSIBILITY: Would an 8th grader understand the global definitions?
+
+TERMS TO REVIEW:
+
+{termSummary}
+
+Look up specific terms as needed for more detail. Then provide a structured report with:
+- Issues found (with severity: high/medium/low)
+- Specific suggestions for fixes
+- Overall quality score (1-10)
+
+Return your report as plain text, not JSON.`,
+};
+
+// ---------------------------------------------------------------------------
+// All prompts — for the admin UI
+// ---------------------------------------------------------------------------
+
+export const ALL_PROMPTS: PromptDefinition[] = [
+  DETECT_STRUCTURE,
+  RESTRUCTURE_CHAPTERS,
+  GENERATE_BOOK_METADATA,
+  SPLIT_INTO_SECTIONS,
+  IDENTIFY_TERMS,
+  GENERATE_DEFINITIONS,
+  SUGGEST_VIDEO_MATCHES,
+  REVIEW_BOOK,
+];
