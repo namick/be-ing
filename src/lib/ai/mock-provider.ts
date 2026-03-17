@@ -60,12 +60,15 @@ export class MockAIProvider implements AIProvider {
   async generateDefinitions(
     terms: TermIdentification[],
     sections: SectionSplit[],
+    authorName: string,
   ): Promise<DefinitionDraft[]> {
     void sections;
+    void authorName;
     return terms.map((t) => ({
       term: t.term,
       slug: t.slug,
       description: `Definition of ${t.term}.`,
+      bookDescription: null,
       type: "text" as const,
       occurrences: [
         {

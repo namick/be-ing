@@ -127,7 +127,7 @@ export default function ChapterStatusRow({
 
         {chapter.status === "review" && (
           <Link
-            href={`${basePath}/${bookId}/review/${chapter._id}`}
+            href={`${basePath}/${bookId}/chapters/${chapter._id}/review`}
             className="rounded-md border border-yellow-300 bg-yellow-50 px-3 py-1.5 text-xs font-medium text-yellow-700 transition-colors hover:bg-yellow-100"
           >
             Review

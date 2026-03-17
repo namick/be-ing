@@ -34,8 +34,11 @@ export const getChapterReading = query({
         type: "text" | "image" | "video" | "interactive";
         title: string;
         description: string;
+        globalDescription?: string;
+        bookDescription?: string;
         inContext?: string;
         src?: string;
+        sepUrl?: string;
       }
     > = {};
 
@@ -57,12 +60,23 @@ export const getChapterReading = query({
         const definition = await ctx.db.get(occurrence.definitionId);
         if (!definition) continue;
 
+        // Look up book-level definition if one exists
+        const bookDef = await ctx.db
+          .query("bookDefinitions")
+          .withIndex("by_definition_book", (q) =>
+            q.eq("definitionId", definition._id).eq("bookId", book._id),
+          )
+          .first();
+
         content[occurrence.anchorId] = {
           type: definition.type === "image" ? "image" : "text",
           title: definition.term,
-          description: definition.description,
+          description: bookDef?.description ?? definition.description,
+          globalDescription: definition.description,
+          bookDescription: bookDef?.description,
           inContext: occurrence.inContext,
           src: definition.imageSrc,
+          sepUrl: definition.sepUrl,
         };
       }
     }

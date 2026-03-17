@@ -63,6 +63,7 @@ ${rawText}`,
 - slug: URL-friendly version
 - sectionKey: which section it first appears in
 - surroundingContext: the sentence or phrase where it appears
+- nonStandardUsage: boolean — true if the author appears to use this term in a non-standard or specialized way that differs from its commonly understood modern meaning; false if the author uses it in the standard way
 
 Return ONLY a JSON array. No other text.
 
@@ -76,6 +77,7 @@ ${allContent}`,
   async generateDefinitions(
     terms: TermIdentification[],
     sections: SectionSplit[],
+    authorName: string,
   ): Promise<DefinitionDraft[]> {
     const sectionContext = sections
       .map((s) => `[${s.sectionKey}]: ${s.markdownContent}`)
@@ -83,24 +85,28 @@ ${allContent}`,
     const termList = terms
       .map(
         (t) =>
-          `- ${t.term} (${t.slug}) in section ${t.sectionKey}: "${t.surroundingContext}"`,
+          `- ${t.term} (${t.slug}) in section ${t.sectionKey}${t.nonStandardUsage ? " [NON-STANDARD USAGE]" : ""}: "${t.surroundingContext}"`,
       )
       .join("\n");
 
     const text = await runQuery(
-      `Generate definitions for a philosophy reading platform. For each term:
+      `Generate definitions for a philosophy reading platform. The author is ${authorName}. For each term, generate THREE layers of definition:
 
-1. Write a clear, accessible general definition (150-250 words) that would help someone unfamiliar with philosophy
-2. For each section where the term appears, write an "inContext" explanation (50-100 words) explaining what the author means by this term IN THIS SPECIFIC PASSAGE. Start with "Here, [author] means..." or "In this passage..."
+1. "description" (global definition, 100-200 words): Write a clear, modern, commonly-understood definition of this term as it is generally used in philosophy today. This should be what an educated person in 2026 would understand the term to mean. Write it so an 8th grader could understand it, but accurately enough that a college philosophy student would respect it. Do NOT bias this definition toward how any specific author uses the term. This is the general, widely-accepted meaning.
 
-Return ONLY a JSON array of DefinitionDraft objects:
-{
-  term: string,
-  slug: string,
-  description: string (general definition),
-  type: "text",
-  occurrences: [{ sectionKey: string, inContext: string, anchorId: "def-{slug}" or "def-{slug}-{n}" for repeats }]
-}
+2. "bookDescription" (book-level definition, optional, 50-100 words): If this author uses this term in a way that differs meaningfully from the modern standard definition, write a brief explanation of how THIS AUTHOR uses the term in THIS BOOK. Start with "In this work, ${authorName} uses [term] to mean..." If the author uses the term in the standard modern way, set this to null. Terms marked [NON-STANDARD USAGE] are likely candidates for a bookDescription.
+
+3. "inContext" per occurrence (50-100 words): For each section where the term appears, write what the author means by this term IN THIS SPECIFIC PASSAGE. Rephrase the concept in different words to help the reader understand the sentence they just read. Start with "Here, ${authorName}..."
+
+Return ONLY a JSON array:
+[{
+  "term": "string",
+  "slug": "string",
+  "description": "global definition...",
+  "bookDescription": "In this work, ${authorName} uses..." or null,
+  "type": "text",
+  "occurrences": [{ "sectionKey": "string", "inContext": "Here, ${authorName}...", "anchorId": "def-{slug}" or "def-{slug}-{n}" for repeats }]
+}]
 
 No other text.
 

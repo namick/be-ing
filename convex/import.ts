@@ -84,6 +84,68 @@ export const createImportedChapter = mutation({
   },
 });
 
+/**
+ * Delete an imported book and all its chapters/sections/occurrences.
+ * No auth required — for CLI and dashboard use during development.
+ */
+export const removeImportedBook = mutation({
+  args: { bookId: v.id("books") },
+  handler: async (ctx, args) => {
+    const { bookId } = args;
+    const affectedDefinitionIds = new Set<string>();
+
+    const chapters = await ctx.db
+      .query("chapters")
+      .withIndex("by_book_order", (q) => q.eq("bookId", bookId))
+      .collect();
+
+    for (const chapter of chapters) {
+      const sections = await ctx.db
+        .query("sections")
+        .withIndex("by_chapter_order", (q) => q.eq("chapterId", chapter._id))
+        .collect();
+
+      for (const section of sections) {
+        const occurrences = await ctx.db
+          .query("definitionOccurrences")
+          .withIndex("by_section", (q) => q.eq("sectionId", section._id))
+          .collect();
+        for (const occ of occurrences) {
+          affectedDefinitionIds.add(occ.definitionId);
+          await ctx.db.delete(occ._id);
+        }
+        await ctx.db.delete(section._id);
+      }
+      await ctx.db.delete(chapter._id);
+    }
+
+    // Delete all bookDefinitions for this book
+    const bookDefs = await ctx.db
+      .query("bookDefinitions")
+      .withIndex("by_book", (q: any) => q.eq("bookId", bookId))
+      .collect();
+    for (const bd of bookDefs) {
+      await ctx.db.delete(bd._id);
+    }
+
+    // Clean up orphaned global definitions
+    for (const defId of affectedDefinitionIds) {
+      const def = await ctx.db.get(defId as any);
+      if (!def) continue;
+      const remaining = await ctx.db
+        .query("definitionOccurrences")
+        .withIndex("by_definition", (q) => q.eq("definitionId", defId as any))
+        .first();
+      if (!remaining) {
+        await ctx.db.delete(defId as any);
+      }
+    }
+
+    await ctx.db.delete(bookId);
+    return bookId;
+  },
+});
+
 export const checkBookExists = query({
   args: { sourceId: v.string() },
   handler: async (ctx, args) => {

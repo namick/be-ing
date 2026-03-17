@@ -18,13 +18,22 @@ const provider = new ClaudeAIProvider();
 async function processChapter(chapterId: string) {
   const typedChapterId = chapterId as Id<"chapters">;
 
-  // 1. Fetch chapter data
+  // 1. Fetch chapter data and book info
   console.log(`Fetching chapter: ${chapterId}`);
   const chapter = await client.query(api.cli.getChapterForProcessing, {
     chapterId: typedChapterId,
   });
   console.log(`  Title: "${chapter.title}"`);
   console.log(`  Raw text length: ${chapter.rawText.length} characters`);
+
+  const book = await client.query(api.books.getById, {
+    bookId: chapter.bookId,
+  });
+  if (!book) {
+    throw new Error(`Book not found for bookId: ${chapter.bookId}`);
+  }
+  const authorName = book.author;
+  console.log(`  Author: "${authorName}"`);
 
   // 2. Start a processing job
   console.log("\nStarting processing job...");
@@ -53,7 +62,7 @@ async function processChapter(chapterId: string) {
 
     // 5. Generate definitions
     console.log("\nStep 3/4: Generating definitions...");
-    const definitions = await provider.generateDefinitions(terms, sections);
+    const definitions = await provider.generateDefinitions(terms, sections, authorName);
     console.log(`  Generated ${definitions.length} definitions`);
     for (const d of definitions) {
       console.log(
@@ -98,6 +107,7 @@ async function processChapter(chapterId: string) {
         term: d.term,
         slug: d.slug,
         description: d.description,
+        bookDescription: d.bookDescription || undefined,
         type: d.type,
         occurrences: d.occurrences.map((o) => ({
           sectionKey: o.sectionKey,

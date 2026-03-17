@@ -10,12 +10,14 @@ export type TermIdentification = {
   slug: string;
   sectionKey: string;
   surroundingContext: string;
+  nonStandardUsage?: boolean;
 };
 
 export type DefinitionDraft = {
   term: string;
   slug: string;
   description: string;
+  bookDescription?: string | null;
   type: "text" | "image";
   occurrences: Array<{
     sectionKey: string;
@@ -37,6 +39,7 @@ export interface AIProvider {
   generateDefinitions(
     terms: TermIdentification[],
     sections: SectionSplit[],
+    authorName: string,
   ): Promise<DefinitionDraft[]>;
   suggestVideoMatches(
     sections: SectionSplit[],
