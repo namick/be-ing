@@ -7,6 +7,7 @@ import { mutation, query } from "./_generated/server";
 export const createImportedBook = mutation({
   args: {
     title: v.string(),
+    subtitle: v.optional(v.string()),
     author: v.string(),
     slug: v.string(),
     description: v.optional(v.string()),
@@ -34,6 +35,7 @@ export const createImportedBook = mutation({
 
     return await ctx.db.insert("books", {
       title: args.title,
+      subtitle: args.subtitle,
       author: args.author,
       slug,
       description: args.description,
@@ -61,6 +63,13 @@ export const createImportedChapter = mutation({
     slug: v.string(),
     order: v.number(),
     rawText: v.string(),
+    chapterType: v.optional(
+      v.union(
+        v.literal("content"),
+        v.literal("frontmatter"),
+        v.literal("backmatter"),
+      ),
+    ),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("chapters", {
@@ -70,6 +79,7 @@ export const createImportedChapter = mutation({
       order: args.order,
       rawText: args.rawText,
       status: "draft",
+      chapterType: args.chapterType ?? "content",
     });
   },
 });
