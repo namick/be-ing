@@ -4,6 +4,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { Id } from "../convex/_generated/dataModel";
+import { REVIEW_BOOK, interpolate } from "../src/lib/ai/prompts";
 
 const CONVEX_URL = process.env.NEXT_PUBLIC_CONVEX_URL;
 if (!CONVEX_URL) {
@@ -77,37 +78,12 @@ async function reviewBook(bookId: string) {
 
   console.log(`\n--- Reviewing ${termDetails.length} terms with AI ---\n`);
 
-  const reviewPrompt = `You are reviewing the definitions for the book "${book.title}" by ${book.author} on a philosophy reading platform.
-
-This platform has three layers of definitions:
-1. GLOBAL: A neutral, modern, commonly-understood definition. Should be accessible to an 8th grader but respected by college students. Must NOT be biased toward any specific author.
-2. BOOK-LEVEL: How this specific author uses the term in this specific book. Only needed when the author's usage differs from the modern standard.
-3. IN-CONTEXT: What the author means in a specific passage (not shown here — we're reviewing the first two layers).
-
-You can look up full definition details with:
-  npx tsx cli/lib/lookup.ts definition <slug>
-
-You can see all terms for this book with:
-  npx tsx cli/lib/lookup.ts book-terms ${bookId}
-
-Review the following definitions for:
-1. ACCURACY: Are the global definitions correct and neutral?
-2. CONSISTENCY: Are they consistent across the book? Does the same concept get described the same way?
-3. BIAS: Are any global definitions biased toward this specific author rather than being truly global?
-4. MISSING BOOK-LEVEL: Should any terms have a book-level definition that currently don't?
-5. UNNECESSARY BOOK-LEVEL: Do any terms have a book-level definition that isn't needed (author uses the standard meaning)?
-6. ACCESSIBILITY: Would an 8th grader understand the global definitions?
-
-TERMS TO REVIEW:
-
-${termSummary}
-
-Look up specific terms as needed for more detail. Then provide a structured report with:
-- Issues found (with severity: high/medium/low)
-- Specific suggestions for fixes
-- Overall quality score (1-10)
-
-Return your report as plain text, not JSON.`;
+  const reviewPrompt = interpolate(REVIEW_BOOK.template, {
+    title: book.title,
+    author: book.author,
+    bookId,
+    termSummary,
+  });
 
   // 5. Run the review with Claude (with tools so it can look up definitions)
   for await (const msg of query({
