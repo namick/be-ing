@@ -4,6 +4,7 @@ import { v } from "convex/values";
 export default defineSchema({
   books: defineTable({
     title: v.string(),
+    subtitle: v.optional(v.string()),
     author: v.string(),
     slug: v.string(),
     description: v.optional(v.string()),
@@ -59,6 +60,14 @@ export default defineSchema({
       v.literal("processing"),
       v.literal("review"),
       v.literal("published"),
+    ),
+    // Distinguishes main content from supplementary material
+    chapterType: v.optional(
+      v.union(
+        v.literal("content"),
+        v.literal("frontmatter"),
+        v.literal("backmatter"),
+      ),
     ),
   })
     .index("by_book_order", ["bookId", "order"])

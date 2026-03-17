@@ -61,6 +61,92 @@ function slugify(text: string): string {
     .replace(/^-|-$/g, "");
 }
 
+/**
+ * Split a long Gutenberg title into title + subtitle.
+ * Gutenberg often concatenates everything: "Main Title: Subtitle, including X, Y, Z"
+ */
+function splitTitle(fullTitle: string): { title: string; subtitle?: string } {
+  // Common delimiters in Gutenberg titles
+  const delimiters = [
+    /:\s+/,             // "Title: Subtitle"
+    /;\s+/,             // "Title; Subtitle"
+    /,\s+including\s+/i, // "Title, including X, Y, Z"
+    /,\s+or\s+/i,       // "Title, or Subtitle"
+    /,\s+being\s+/i,    // "Title, being a..."
+    /,\s+with\s+/i,     // "Title, with notes by..."
+  ];
+
+  for (const delimiter of delimiters) {
+    const match = fullTitle.match(delimiter);
+    if (match && match.index && match.index > 10) {
+      const title = fullTitle.slice(0, match.index).trim();
+      const subtitle = fullTitle.slice(match.index + match[0].length).trim();
+      if (title.length > 5 && subtitle.length > 5) {
+        return { title, subtitle };
+      }
+    }
+  }
+
+  return { title: fullTitle };
+}
+
+/**
+ * Classify chapters as content, frontmatter, or backmatter.
+ * Nothing is removed — supplementary material is tagged for separate display.
+ */
+type ChapterType = "content" | "frontmatter" | "backmatter";
+
+const FRONTMATTER_PATTERNS = [
+  /^front\s*matter$/i,
+  /^contents$/i,
+  /^table\s+of\s+contents$/i,
+  /^title\s*page$/i,
+  /^copyright/i,
+  /^half\s*title/i,
+  /^dedication$/i,
+  /^acknowledgements?$/i,
+  /^preface$/i,
+  /^foreword$/i,
+  /^introduction$/i,
+  /^editor'?s?\s+note/i,
+  /^translator'?s?\s+note/i,
+];
+
+const BACKMATTER_PATTERNS = [
+  /^back\s*matter$/i,
+  /^appendix/i,
+  /^endnotes$/i,
+  /^footnotes$/i,
+  /^bibliography$/i,
+  /^index$/i,
+  /^colophon$/i,
+  /^about\s+the\s+author/i,
+  /^also\s+by/i,
+  /^other\s+books/i,
+  /^glossary$/i,
+];
+
+function classifyChapterType(
+  chapterTitle: string,
+  bookTitle: string,
+): ChapterType {
+  const title = chapterTitle.trim();
+
+  // Title page repeat → frontmatter
+  if (title.toLowerCase() === bookTitle.toLowerCase().trim()) return "frontmatter";
+  if (title === bookTitle.toUpperCase()) return "frontmatter";
+
+  for (const pattern of FRONTMATTER_PATTERNS) {
+    if (pattern.test(title)) return "frontmatter";
+  }
+
+  for (const pattern of BACKMATTER_PATTERNS) {
+    if (pattern.test(title)) return "backmatter";
+  }
+
+  return "content";
+}
+
 function printUsage(): void {
   console.log(`
 Usage:
@@ -307,8 +393,9 @@ async function importBook(): Promise<void> {
   }
 
   // Apply overrides from Gutenberg metadata or user input
-  const title =
+  const rawTitle =
     overrideTitle || gutenbergBook?.title || parsed.title || "Untitled";
+  const { title, subtitle } = splitTitle(rawTitle);
   const author =
     overrideAuthor ||
     gutenbergBook?.authors.map((a) => a.name).join(", ") ||
@@ -316,17 +403,31 @@ async function importBook(): Promise<void> {
     "Unknown";
 
   console.log(`  Title:    ${title}`);
+  if (subtitle) console.log(`  Subtitle: ${subtitle}`);
   console.log(`  Author:   ${author}`);
-  console.log(`  Chapters: ${parsed.chapters.length}`);
+  console.log(`  Chapters: ${parsed.chapters.length} (raw from parser)`);
 
-  if (parsed.chapters.length === 0) {
-    console.error(
-      "No chapters found. The parser could not split this text. The AI restructurer will attempt to fix this.",
-    );
-    // Continue — the structure detector will propose a restructure
+  // Classify chapters as content, frontmatter, or backmatter
+  const chapterTypes = new Map<number, ChapterType>();
+  let contentCount = 0;
+  let supplementaryCount = 0;
+  for (let i = 0; i < parsed.chapters.length; i++) {
+    const type = classifyChapterType(parsed.chapters[i].title, title);
+    chapterTypes.set(i, type);
+    if (type === "content") contentCount++;
+    else supplementaryCount++;
+  }
+  if (supplementaryCount > 0) {
+    console.log(`  Classified: ${contentCount} content, ${supplementaryCount} supplementary (front/backmatter)`);
   }
 
-  // Step 3: Detect structure
+  if (contentCount === 0 && parsed.chapters.length > 0) {
+    console.warn(
+      "  Warning: All chapters classified as supplementary. The AI restructurer will attempt to fix this.",
+    );
+  }
+
+  // Step 3: Detect structure (only analyze content chapters)
   console.log("\n--- Step 2/4: Detecting work structure (AI) ---");
   let chapters: ParsedChapter[] = parsed.chapters;
   let structureAnalysis: StructureAnalysis;
@@ -415,6 +516,7 @@ async function importBook(): Promise<void> {
 
   const bookId = await client.mutation(api.import.createImportedBook, {
     title,
+    subtitle: subtitle || undefined,
     author,
     slug,
     description: metadata.description || undefined,
@@ -437,18 +539,22 @@ async function importBook(): Promise<void> {
   });
   console.log(`  Book created: ${bookId}`);
 
-  // Create chapters
-  const chapterIds: Array<{ title: string; id: string }> = [];
-  for (const ch of chapters) {
+  // Create chapters with their classified types
+  const chapterIds: Array<{ title: string; id: string; type: ChapterType }> = [];
+  for (let i = 0; i < chapters.length; i++) {
+    const ch = chapters[i];
+    const type = chapterTypes.get(i) ?? "content";
     const chapterId = await client.mutation(api.import.createImportedChapter, {
       bookId: bookId as Id<"books">,
       title: ch.title,
       slug: slugify(ch.title) || `section-${ch.order}`,
       order: ch.order,
       rawText: ch.content,
+      chapterType: type,
     });
-    chapterIds.push({ title: ch.title, id: chapterId as string });
-    console.log(`  Chapter ${ch.order}: "${ch.title}" -> ${chapterId}`);
+    chapterIds.push({ title: ch.title, id: chapterId as string, type });
+    const typeTag = type !== "content" ? ` [${type}]` : "";
+    console.log(`  Chapter ${ch.order}: "${ch.title}"${typeTag} -> ${chapterId}`);
   }
 
   // ---------------------------------------------------------------------------
@@ -456,19 +562,28 @@ async function importBook(): Promise<void> {
   // ---------------------------------------------------------------------------
 
   console.log("\n===================================================");
-  console.log(`Book created: "${title}" by ${author}`);
+  console.log(`Book created: "${title}"${subtitle ? ` — ${subtitle}` : ""} by ${author}`);
   console.log(`  ID: ${bookId}`);
   console.log(`  Chapters: ${chapterIds.length}`);
   console.log(
     `  Structure: ${structureAnalysis.structureType} (${structureAnalysis.divisionLabel})`,
   );
   console.log(`  Status: draft`);
+  const contentChapters = chapterIds.filter((ch) => ch.type === "content");
+  const supplementaryChapters = chapterIds.filter((ch) => ch.type !== "content");
+
   console.log("\nNext steps:");
-  console.log("  Process chapters with AI:");
+  console.log("  Process content chapters with AI:");
   console.log("    pnpm process-chapter <chapterId>\n");
-  console.log("  Chapter IDs:");
-  for (const ch of chapterIds) {
+  console.log("  Content chapters:");
+  for (const ch of contentChapters) {
     console.log(`    ${ch.title.padEnd(30)} ${ch.id}`);
+  }
+  if (supplementaryChapters.length > 0) {
+    console.log(`\n  Supplementary (front/backmatter):`);
+    for (const ch of supplementaryChapters) {
+      console.log(`    ${ch.title.padEnd(30)} ${ch.id} [${ch.type}]`);
+    }
   }
   console.log("===================================================");
 }
