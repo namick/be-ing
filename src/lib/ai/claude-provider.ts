@@ -30,6 +30,26 @@ async function runQuery(prompt: string): Promise<string> {
   throw new Error("No result from Claude query");
 }
 
+async function runQueryWithTools(prompt: string, maxTurns: number = 10): Promise<string> {
+  for await (const msg of query({
+    prompt,
+    options: {
+      model: MODEL,
+      maxTurns,
+      pathToClaudeCodeExecutable: CLAUDE_CODE_PATH,
+      allowedTools: ["Bash"],
+    },
+  })) {
+    if (msg.type === "result") {
+      if (msg.subtype === "success" && msg.result) {
+        return msg.result.trim();
+      }
+      throw new Error(`Claude query failed: ${msg.subtype}`);
+    }
+  }
+  throw new Error("No result from Claude query");
+}
+
 export class ClaudeAIProvider implements AIProvider {
   async splitIntoSections(rawText: string): Promise<SectionSplit[]> {
     const text = await runQuery(
@@ -78,6 +98,7 @@ ${allContent}`,
     terms: TermIdentification[],
     sections: SectionSplit[],
     authorName: string,
+    bookId?: string,
   ): Promise<DefinitionDraft[]> {
     const sectionContext = sections
       .map((s) => `[${s.sectionKey}]: ${s.markdownContent}`)
@@ -89,8 +110,25 @@ ${allContent}`,
       )
       .join("\n");
 
-    const text = await runQuery(
-      `Generate definitions for a philosophy reading platform. The author is ${authorName}. For each term, generate THREE layers of definition:
+    const lookupInstructions = `Before generating definitions, you MUST look up each term to check if a global definition already exists. Use this command:
+
+  npx tsx cli/lib/lookup.ts definition <slug>
+
+For each term:
+- If a global definition already exists, REUSE it exactly as-is for the "description" field. Do not modify it.
+- If no global definition exists, generate a new one following the guidelines below.
+- Always generate a new "bookDescription" (if the author's usage differs from standard) and new "inContext" per occurrence regardless.
+
+You can also search for related terms:
+  npx tsx cli/lib/lookup.ts search <query>
+
+And check what terms have already been defined for this book:
+  npx tsx cli/lib/lookup.ts book-terms ${bookId || "<bookId>"}
+
+`;
+
+    const text = await runQueryWithTools(
+      `${lookupInstructions}Generate definitions for a philosophy reading platform. The author is ${authorName}. For each term, generate THREE layers of definition:
 
 1. "description" (global definition, 100-200 words): Write a clear, modern, commonly-understood definition of this term as it is generally used in philosophy today. This should be what an educated person in 2026 would understand the term to mean. Write it so an 8th grader could understand it, but accurately enough that a college philosophy student would respect it. Do NOT bias this definition toward how any specific author uses the term. This is the general, widely-accepted meaning.
 

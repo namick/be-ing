@@ -70,7 +70,7 @@ describe("generateDefinitions", () => {
       "Eudaimonia is the highest good.\n\nLogos is reason.",
     );
     const terms = await provider.identifyTerms(sections);
-    const definitions = await provider.generateDefinitions(terms, sections);
+    const definitions = await provider.generateDefinitions(terms, sections, "Test Author");
 
     expect(definitions).toHaveLength(terms.length);
 

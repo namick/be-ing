@@ -10,7 +10,9 @@
     "test": "vitest",
     "test:run": "vitest run",
     "process-chapter": "tsx cli/process-chapter.ts",
-    "import-book": "tsx cli/import-book.ts"
+    "import-book": "tsx cli/import-book.ts",
+    "lookup": "tsx cli/lib/lookup.ts",
+    "review-book": "tsx cli/review-book.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.76",

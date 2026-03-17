@@ -62,7 +62,7 @@ async function processChapter(chapterId: string) {
 
     // 5. Generate definitions
     console.log("\nStep 3/4: Generating definitions...");
-    const definitions = await provider.generateDefinitions(terms, sections, authorName);
+    const definitions = await provider.generateDefinitions(terms, sections, authorName, chapter.bookId);
     console.log(`  Generated ${definitions.length} definitions`);
     for (const d of definitions) {
       console.log(
