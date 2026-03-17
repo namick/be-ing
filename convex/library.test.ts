@@ -1,0 +1,334 @@
+import { describe, test, expect } from "vitest";
+import { convexTest } from "convex-test";
+import schema from "./schema";
+import { api } from "./_generated/api";
+
+const modules = import.meta.glob("./**/*.ts");
+
+describe("library", () => {
+  function setup() {
+    return convexTest(schema, modules);
+  }
+
+  async function createBook(
+    t: ReturnType<typeof setup>,
+    overrides: Partial<{
+      title: string;
+      author: string;
+      slug: string;
+      visibility: "public" | "private";
+      status: "draft" | "processing" | "review" | "published";
+      era: string;
+      tradition: string;
+      topics: string[];
+      description: string;
+    }> = {},
+  ) {
+    return await t.mutation(api.books.create, {
+      title: overrides.title ?? "Test Book",
+      author: overrides.author ?? "Test Author",
+      slug: overrides.slug ?? `book-${Math.random().toString(36).slice(2, 8)}`,
+      visibility: overrides.visibility ?? "public",
+      ownerId: "test",
+      status: overrides.status ?? "published",
+      era: overrides.era,
+      tradition: overrides.tradition,
+      topics: overrides.topics,
+      description: overrides.description,
+    });
+  }
+
+  describe("browse", () => {
+    test("returns only published public books", async () => {
+      const t = setup();
+
+      await createBook(t, {
+        title: "Published Public",
+        slug: "pub-public",
+        visibility: "public",
+        status: "published",
+      });
+      await createBook(t, {
+        title: "Draft Public",
+        slug: "draft-public",
+        visibility: "public",
+        status: "draft",
+      });
+      await createBook(t, {
+        title: "Published Private",
+        slug: "pub-private",
+        visibility: "private",
+        status: "published",
+      });
+
+      const books = await t.query(api.library.browse, {});
+      expect(books).toHaveLength(1);
+      expect(books[0].title).toBe("Published Public");
+    });
+
+    test("filters by era", async () => {
+      const t = setup();
+
+      await createBook(t, {
+        title: "Ancient Book",
+        slug: "ancient",
+        era: "Ancient",
+      });
+      await createBook(t, {
+        title: "Modern Book",
+        slug: "modern",
+        era: "Modern",
+      });
+      await createBook(t, {
+        title: "No Era Book",
+        slug: "no-era",
+      });
+
+      const ancientBooks = await t.query(api.library.browse, {
+        era: "Ancient",
+      });
+      expect(ancientBooks).toHaveLength(1);
+      expect(ancientBooks[0].title).toBe("Ancient Book");
+
+      const modernBooks = await t.query(api.library.browse, { era: "Modern" });
+      expect(modernBooks).toHaveLength(1);
+      expect(modernBooks[0].title).toBe("Modern Book");
+    });
+
+    test("filters by tradition", async () => {
+      const t = setup();
+
+      await createBook(t, {
+        title: "Western Book",
+        slug: "western",
+        tradition: "Western",
+      });
+      await createBook(t, {
+        title: "Eastern Book",
+        slug: "eastern",
+        tradition: "Eastern",
+      });
+
+      const westernBooks = await t.query(api.library.browse, {
+        tradition: "Western",
+      });
+      expect(westernBooks).toHaveLength(1);
+      expect(westernBooks[0].title).toBe("Western Book");
+    });
+
+    test("filters by both era and tradition", async () => {
+      const t = setup();
+
+      await createBook(t, {
+        title: "Ancient Western",
+        slug: "ancient-western",
+        era: "Ancient",
+        tradition: "Western",
+      });
+      await createBook(t, {
+        title: "Ancient Eastern",
+        slug: "ancient-eastern",
+        era: "Ancient",
+        tradition: "Eastern",
+      });
+      await createBook(t, {
+        title: "Modern Western",
+        slug: "modern-western",
+        era: "Modern",
+        tradition: "Western",
+      });
+
+      const results = await t.query(api.library.browse, {
+        era: "Ancient",
+        tradition: "Western",
+      });
+      expect(results).toHaveLength(1);
+      expect(results[0].title).toBe("Ancient Western");
+    });
+
+    test("returns all published public books when no filters", async () => {
+      const t = setup();
+
+      await createBook(t, { title: "Book 1", slug: "book-1" });
+      await createBook(t, { title: "Book 2", slug: "book-2" });
+      await createBook(t, { title: "Book 3", slug: "book-3" });
+
+      const books = await t.query(api.library.browse, {});
+      expect(books).toHaveLength(3);
+    });
+  });
+
+  describe("search", () => {
+    test("finds books by title", async () => {
+      const t = setup();
+
+      await createBook(t, {
+        title: "Being and Time",
+        slug: "being-and-time",
+      });
+      await createBook(t, {
+        title: "Critique of Pure Reason",
+        slug: "critique",
+      });
+
+      const results = await t.query(api.library.search, {
+        queryText: "Being",
+      });
+      expect(results.length).toBeGreaterThanOrEqual(1);
+      expect(results.some((b) => b.title === "Being and Time")).toBe(true);
+    });
+
+    test("returns empty for empty query", async () => {
+      const t = setup();
+
+      await createBook(t, { title: "Some Book", slug: "some-book" });
+
+      const results = await t.query(api.library.search, { queryText: "" });
+      expect(results).toHaveLength(0);
+    });
+
+    test("returns empty for whitespace query", async () => {
+      const t = setup();
+
+      const results = await t.query(api.library.search, { queryText: "   " });
+      expect(results).toHaveLength(0);
+    });
+  });
+
+  describe("getFeatured", () => {
+    test("returns collections and recent books", async () => {
+      const t = setup();
+
+      // Create published books
+      await createBook(t, { title: "Recent 1", slug: "recent-1" });
+      await createBook(t, { title: "Recent 2", slug: "recent-2" });
+
+      // Create a published collection
+      const bookId = await createBook(t, {
+        title: "Collection Book",
+        slug: "collection-book",
+      });
+      await t.mutation(api.collections.create, {
+        title: "Featured Collection",
+        slug: "featured",
+        description: "A featured collection",
+        bookIds: [bookId],
+        curatedBy: "test",
+      });
+      // Need to publish it
+      const allCollections = await t.query(api.collections.listAll);
+      await t.mutation(api.collections.publish, {
+        collectionId: allCollections[0]._id,
+      });
+
+      const featured = await t.query(api.library.getFeatured, {});
+      expect(featured.collections.length).toBeGreaterThanOrEqual(1);
+      expect(featured.collections[0].title).toBe("Featured Collection");
+      expect(featured.recentBooks.length).toBeGreaterThanOrEqual(2);
+    });
+
+    test("returns empty arrays when no data", async () => {
+      const t = setup();
+
+      const featured = await t.query(api.library.getFeatured, {});
+      expect(featured.collections).toHaveLength(0);
+      expect(featured.recentBooks).toHaveLength(0);
+    });
+  });
+
+  describe("getCollection", () => {
+    test("returns collection with resolved books", async () => {
+      const t = setup();
+
+      const bookId1 = await createBook(t, {
+        title: "Book One",
+        slug: "book-one",
+      });
+      const bookId2 = await createBook(t, {
+        title: "Book Two",
+        slug: "book-two",
+      });
+
+      await t.mutation(api.collections.create, {
+        title: "My Collection",
+        slug: "my-collection",
+        description: "A test collection",
+        bookIds: [bookId1, bookId2],
+        curatedBy: "test",
+      });
+
+      // Publish it
+      const allCollections = await t.query(api.collections.listAll);
+      await t.mutation(api.collections.publish, {
+        collectionId: allCollections[0]._id,
+      });
+
+      const result = await t.query(api.library.getCollection, {
+        slug: "my-collection",
+      });
+      expect(result).not.toBeNull();
+      expect(result!.title).toBe("My Collection");
+      expect(result!.books).toHaveLength(2);
+      expect(result!.books[0]!.title).toBe("Book One");
+      expect(result!.books[1]!.title).toBe("Book Two");
+    });
+
+    test("returns null for unpublished collection", async () => {
+      const t = setup();
+
+      await t.mutation(api.collections.create, {
+        title: "Unpublished",
+        slug: "unpublished",
+        description: "Not yet published",
+        bookIds: [],
+        curatedBy: "test",
+      });
+
+      const result = await t.query(api.library.getCollection, {
+        slug: "unpublished",
+      });
+      expect(result).toBeNull();
+    });
+
+    test("returns null for non-existent slug", async () => {
+      const t = setup();
+
+      const result = await t.query(api.library.getCollection, {
+        slug: "does-not-exist",
+      });
+      expect(result).toBeNull();
+    });
+  });
+
+  describe("listCollections", () => {
+    test("returns only published collections", async () => {
+      const t = setup();
+
+      await t.mutation(api.collections.create, {
+        title: "Published",
+        slug: "published-col",
+        description: "Published collection",
+        bookIds: [],
+        curatedBy: "test",
+      });
+      await t.mutation(api.collections.create, {
+        title: "Unpublished",
+        slug: "unpublished-col",
+        description: "Unpublished collection",
+        bookIds: [],
+        curatedBy: "test",
+      });
+
+      // Publish only the first
+      const allCollections = await t.query(api.collections.listAll);
+      const published = allCollections.find((c) => c.slug === "published-col");
+      await t.mutation(api.collections.publish, {
+        collectionId: published!._id,
+      });
+
+      const result = await t.query(api.library.listCollections, {});
+      expect(result).toHaveLength(1);
+      expect(result[0].title).toBe("Published");
+    });
+  });
+});
