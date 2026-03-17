@@ -22,6 +22,7 @@ export type DefinitionDraft = {
   term: string;
   slug: string;
   description: string;
+  bookDescription?: string | null;
   type: "text" | "image";
   occurrences: Array<{
     sectionKey: string;
@@ -95,6 +96,7 @@ export function generateDefinitions(
     term: t.term,
     slug: t.slug,
     description: `Definition of ${t.term}.`,
+    bookDescription: null,
     type: "text" as const,
     occurrences: [
       {

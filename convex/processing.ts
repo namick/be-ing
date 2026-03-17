@@ -90,7 +90,7 @@ export const startProcessingInternal = internalMutation({
  */
 async function findOrCreateDefinition(
   ctx: { db: any },
-  def: { term: string; slug: string; description: string; type: "text" | "image" },
+  def: { term: string; slug: string; description: string; type: "text" | "image"; sepUrl?: string },
   bookId: Id<"books"> | undefined,
 ): Promise<Id<"definitions">> {
   if (bookId === undefined) {
@@ -110,7 +110,34 @@ async function findOrCreateDefinition(
     slug: def.slug,
     description: def.description,
     type: def.type,
+    ...(def.sepUrl !== undefined ? { sepUrl: def.sepUrl } : {}),
     ...(bookId !== undefined ? { bookId } : {}),
+  });
+}
+
+/**
+ * Look up an existing book-level definition, or create a new one.
+ * Book definitions capture how a specific author uses a term in a specific book.
+ */
+async function findOrCreateBookDefinition(
+  ctx: { db: any },
+  definitionId: Id<"definitions">,
+  bookId: Id<"books">,
+  description: string,
+): Promise<Id<"bookDefinitions">> {
+  const existing = await ctx.db
+    .query("bookDefinitions")
+    .withIndex("by_definition_book", (q: any) =>
+      q.eq("definitionId", definitionId).eq("bookId", bookId),
+    )
+    .first();
+  if (existing) {
+    return existing._id;
+  }
+  return await ctx.db.insert("bookDefinitions", {
+    definitionId,
+    bookId,
+    description,
   });
 }
 
@@ -135,6 +162,8 @@ export const saveProcessingResultsInternal = internalMutation({
         slug: v.string(),
         description: v.string(),
         type: v.union(v.literal("text"), v.literal("image")),
+        bookDescription: v.optional(v.string()),
+        sepUrl: v.optional(v.string()),
         occurrences: v.array(
           v.object({
             sectionKey: v.string(),
@@ -176,6 +205,16 @@ export const saveProcessingResultsInternal = internalMutation({
         def,
         isPublic ? undefined : args.bookId,
       );
+
+      // If a book-level description is provided, create/find a bookDefinition
+      if (def.bookDescription) {
+        await findOrCreateBookDefinition(
+          ctx,
+          definitionId,
+          args.bookId,
+          def.bookDescription,
+        );
+      }
 
       for (const occ of def.occurrences) {
         const sectionId = sectionKeyToId.get(occ.sectionKey);
@@ -232,6 +271,8 @@ export const saveProcessingResults = mutation({
         slug: v.string(),
         description: v.string(),
         type: v.union(v.literal("text"), v.literal("image")),
+        bookDescription: v.optional(v.string()),
+        sepUrl: v.optional(v.string()),
         occurrences: v.array(
           v.object({
             sectionKey: v.string(),
@@ -273,6 +314,16 @@ export const saveProcessingResults = mutation({
         def,
         isPublic ? undefined : args.bookId,
       );
+
+      // If a book-level description is provided, create/find a bookDefinition
+      if (def.bookDescription) {
+        await findOrCreateBookDefinition(
+          ctx,
+          definitionId,
+          args.bookId,
+          def.bookDescription,
+        );
+      }
 
       for (const occ of def.occurrences) {
         const sectionId = sectionKeyToId.get(occ.sectionKey);
@@ -360,6 +411,14 @@ export const rejectChapter = mutation({
         .first();
 
       if (!remainingOccs) {
+        // Also delete any bookDefinitions for this orphaned definition
+        const bookDefs = await ctx.db
+          .query("bookDefinitions")
+          .withIndex("by_definition_book", (q) => q.eq("definitionId", defId))
+          .collect();
+        for (const bd of bookDefs) {
+          await ctx.db.delete(bd._id);
+        }
         await ctx.db.delete(defId);
       }
     }

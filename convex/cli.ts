@@ -27,6 +27,28 @@ export const getChapterForProcessing = query({
   },
 });
 
+// Temporary debug query — remove after auth is working
+export const debugAuth = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    return {
+      hasIdentity: !!identity,
+      identity: identity
+        ? {
+            subject: identity.subject,
+            issuer: identity.issuer,
+            tokenIdentifier: identity.tokenIdentifier,
+            name: identity.name,
+            email: identity.email,
+            // Show all fields to debug custom claims
+            raw: Object.keys(identity),
+          }
+        : null,
+    };
+  },
+});
+
 export const getVideoLibraryForProcessing = query({
   args: {},
   handler: async (ctx) => {

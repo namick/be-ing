@@ -90,6 +90,7 @@ export default defineSchema({
     description: v.string(),
     type: v.union(v.literal("text"), v.literal("image")),
     imageSrc: v.optional(v.string()),
+    sepUrl: v.optional(v.string()),
     // null/undefined = global definition shared across all books
     // set = private definition scoped to a user's book
     bookId: v.optional(v.id("books")),
@@ -101,6 +102,14 @@ export default defineSchema({
       searchField: "term",
       filterFields: ["bookId"],
     }),
+
+  bookDefinitions: defineTable({
+    definitionId: v.id("definitions"),
+    bookId: v.id("books"),
+    description: v.string(), // How this author uses the term in this book
+  })
+    .index("by_definition_book", ["definitionId", "bookId"])
+    .index("by_book", ["bookId"]),
 
   definitionOccurrences: defineTable({
     definitionId: v.id("definitions"),
