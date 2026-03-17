@@ -7,7 +7,9 @@ const modules = import.meta.glob("./**/*.ts");
 
 /** Helper to create a book and chapter for processing tests */
 async function setupBookAndChapter(t: ReturnType<typeof convexTest>) {
-  const bookId = await t.mutation(api.books.create, {
+  const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
+
+  const bookId = await asAdmin.mutation(api.books.create, {
     title: "Test Book",
     author: "Author",
     slug: "test-book",
@@ -28,15 +30,15 @@ async function setupBookAndChapter(t: ReturnType<typeof convexTest>) {
     });
   });
 
-  return { bookId, chapterId: chapterId! };
+  return { bookId, chapterId: chapterId!, asAdmin };
 }
 
 describe("startProcessing", () => {
   test("creates a job and updates chapter status to processing", async () => {
     const t = convexTest(schema, modules);
-    const { chapterId } = await setupBookAndChapter(t);
+    const { chapterId, asAdmin } = await setupBookAndChapter(t);
 
-    const jobId = await t.mutation(api.processing.startProcessing, {
+    const jobId = await asAdmin.mutation(api.processing.startProcessing, {
       chapterId,
       requestedBy: "user_123",
     });
@@ -64,9 +66,9 @@ describe("startProcessing", () => {
 describe("saveProcessingResults", () => {
   test("creates sections and definitions from AI output", async () => {
     const t = convexTest(schema, modules);
-    const { bookId, chapterId } = await setupBookAndChapter(t);
+    const { bookId, chapterId, asAdmin } = await setupBookAndChapter(t);
 
-    const jobId = await t.mutation(api.processing.startProcessing, {
+    const jobId = await asAdmin.mutation(api.processing.startProcessing, {
       chapterId,
       requestedBy: "user_123",
     });
@@ -162,10 +164,10 @@ describe("saveProcessingResults", () => {
 describe("approveChapter", () => {
   test("transitions chapter status to published", async () => {
     const t = convexTest(schema, modules);
-    const { bookId, chapterId } = await setupBookAndChapter(t);
+    const { bookId, chapterId, asAdmin } = await setupBookAndChapter(t);
 
     // Go through the processing flow to reach "review" status
-    const jobId = await t.mutation(api.processing.startProcessing, {
+    const jobId = await asAdmin.mutation(api.processing.startProcessing, {
       chapterId,
       requestedBy: "user_123",
     });
@@ -192,7 +194,7 @@ describe("approveChapter", () => {
     });
 
     // Approve it
-    await t.mutation(api.processing.approveChapter, { chapterId });
+    await asAdmin.mutation(api.processing.approveChapter, { chapterId });
 
     await t.run(async (ctx) => {
       const chapter = await ctx.db.get(chapterId);
@@ -204,9 +206,9 @@ describe("approveChapter", () => {
 describe("rejectChapter", () => {
   test("removes generated content and resets chapter to draft", async () => {
     const t = convexTest(schema, modules);
-    const { bookId, chapterId } = await setupBookAndChapter(t);
+    const { bookId, chapterId, asAdmin } = await setupBookAndChapter(t);
 
-    const jobId = await t.mutation(api.processing.startProcessing, {
+    const jobId = await asAdmin.mutation(api.processing.startProcessing, {
       chapterId,
       requestedBy: "user_123",
     });
@@ -252,7 +254,7 @@ describe("rejectChapter", () => {
     expect(defsBefore).toHaveLength(1);
 
     // Reject the chapter
-    await t.mutation(api.processing.rejectChapter, { chapterId });
+    await asAdmin.mutation(api.processing.rejectChapter, { chapterId });
 
     // Verify sections are deleted
     const sectionsAfter = await t.query(api.sections.listByChapter, {

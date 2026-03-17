@@ -7,7 +7,8 @@ const modules = import.meta.glob("./**/*.ts");
 
 /** Helper: create a book, chapter, and section for highlight tests */
 async function setupSection(t: ReturnType<typeof convexTest>) {
-  const bookId = await t.mutation(api.books.create, {
+  const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
+  const bookId = await asAdmin.mutation(api.books.create, {
     title: "Test Book",
     author: "Author",
     slug: "test-book",

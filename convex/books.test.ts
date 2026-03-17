@@ -7,15 +7,17 @@ const modules = import.meta.glob("./**/*.ts");
 
 describe("books", () => {
   function setup() {
-    return convexTest(schema, modules);
+    const t = convexTest(schema, modules);
+    const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
+    return { t, asAdmin };
   }
 
   describe("listAll", () => {
     test("returns books of all statuses", async () => {
-      const t = setup();
+      const { t, asAdmin } = setup();
 
       // Create books with different statuses
-      await t.mutation(api.books.create, {
+      await asAdmin.mutation(api.books.create, {
         title: "Draft Book",
         author: "Author A",
         slug: "draft-book",
@@ -23,7 +25,7 @@ describe("books", () => {
         ownerId: "test",
         status: "draft",
       });
-      await t.mutation(api.books.create, {
+      await asAdmin.mutation(api.books.create, {
         title: "Published Book",
         author: "Author B",
         slug: "published-book",
@@ -31,7 +33,7 @@ describe("books", () => {
         ownerId: "test",
         status: "published",
       });
-      await t.mutation(api.books.create, {
+      await asAdmin.mutation(api.books.create, {
         title: "Review Book",
         author: "Author C",
         slug: "review-book",
@@ -48,7 +50,7 @@ describe("books", () => {
     });
 
     test("returns empty array when no books exist", async () => {
-      const t = setup();
+      const { t } = setup();
       const allBooks = await t.query(api.books.listAll);
       expect(allBooks).toHaveLength(0);
     });
@@ -56,9 +58,9 @@ describe("books", () => {
 
   describe("list (published only)", () => {
     test("returns only public+published books", async () => {
-      const t = setup();
+      const { t, asAdmin } = setup();
 
-      await t.mutation(api.books.create, {
+      await asAdmin.mutation(api.books.create, {
         title: "Draft Book",
         author: "Author A",
         slug: "draft-book",
@@ -66,7 +68,7 @@ describe("books", () => {
         ownerId: "test",
         status: "draft",
       });
-      await t.mutation(api.books.create, {
+      await asAdmin.mutation(api.books.create, {
         title: "Published Book",
         author: "Author B",
         slug: "published-book",
@@ -74,7 +76,7 @@ describe("books", () => {
         ownerId: "test",
         status: "published",
       });
-      await t.mutation(api.books.create, {
+      await asAdmin.mutation(api.books.create, {
         title: "Private Published",
         author: "Author C",
         slug: "private-published",
@@ -91,9 +93,9 @@ describe("books", () => {
 
   describe("update", () => {
     test("modifies book fields", async () => {
-      const t = setup();
+      const { t, asAdmin } = setup();
 
-      const bookId = await t.mutation(api.books.create, {
+      const bookId = await asAdmin.mutation(api.books.create, {
         title: "Original Title",
         author: "Original Author",
         slug: "original-title",
@@ -102,7 +104,7 @@ describe("books", () => {
         status: "draft",
       });
 
-      await t.mutation(api.books.update, {
+      await asAdmin.mutation(api.books.update, {
         bookId,
         title: "Updated Title",
         status: "published",
@@ -118,10 +120,10 @@ describe("books", () => {
     });
 
     test("throws when book does not exist", async () => {
-      const t = setup();
+      const { asAdmin } = setup();
 
       // Create and delete a book to get a valid-format but non-existent ID
-      const bookId = await t.mutation(api.books.create, {
+      const bookId = await asAdmin.mutation(api.books.create, {
         title: "Temp",
         author: "Temp",
         slug: "temp",
@@ -129,19 +131,19 @@ describe("books", () => {
         ownerId: "test",
         status: "draft",
       });
-      await t.mutation(api.books.remove, { bookId });
+      await asAdmin.mutation(api.books.remove, { bookId });
 
       await expect(
-        t.mutation(api.books.update, { bookId, title: "New Title" }),
+        asAdmin.mutation(api.books.update, { bookId, title: "New Title" }),
       ).rejects.toThrow("Book not found");
     });
   });
 
   describe("remove", () => {
     test("deletes book and cascades to chapters and sections", async () => {
-      const t = setup();
+      const { t, asAdmin } = setup();
 
-      const bookId = await t.mutation(api.books.create, {
+      const bookId = await asAdmin.mutation(api.books.create, {
         title: "To Delete",
         author: "Author",
         slug: "to-delete",
@@ -150,7 +152,7 @@ describe("books", () => {
         status: "draft",
       });
 
-      const chapterId = await t.mutation(api.chapters.create, {
+      const chapterId = await asAdmin.mutation(api.chapters.create, {
         bookId,
         title: "Chapter 1",
         slug: "chapter-1",
@@ -159,7 +161,7 @@ describe("books", () => {
       });
 
       // Delete the book
-      await t.mutation(api.books.remove, { bookId });
+      await asAdmin.mutation(api.books.remove, { bookId });
 
       // Book should be gone
       const book = await t.query(api.books.getById, { bookId });
@@ -174,11 +176,13 @@ describe("books", () => {
 
 describe("chapters", () => {
   function setup() {
-    return convexTest(schema, modules);
+    const t = convexTest(schema, modules);
+    const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
+    return { t, asAdmin };
   }
 
-  async function createTestBook(t: ReturnType<typeof setup>) {
-    return await t.mutation(api.books.create, {
+  async function createTestBook(asAdmin: ReturnType<typeof convexTest>["withIdentity"]) {
+    return await asAdmin.mutation(api.books.create, {
       title: "Test Book",
       author: "Test Author",
       slug: "test-book",
@@ -190,10 +194,10 @@ describe("chapters", () => {
 
   describe("create", () => {
     test("creates a chapter with default draft status", async () => {
-      const t = setup();
-      const bookId = await createTestBook(t);
+      const { t, asAdmin } = setup();
+      const bookId = await createTestBook(asAdmin);
 
-      const chapterId = await t.mutation(api.chapters.create, {
+      const chapterId = await asAdmin.mutation(api.chapters.create, {
         bookId,
         title: "Chapter One",
         slug: "chapter-one",
@@ -208,10 +212,10 @@ describe("chapters", () => {
     });
 
     test("creates a chapter with raw text", async () => {
-      const t = setup();
-      const bookId = await createTestBook(t);
+      const { t, asAdmin } = setup();
+      const bookId = await createTestBook(asAdmin);
 
-      await t.mutation(api.chapters.create, {
+      await asAdmin.mutation(api.chapters.create, {
         bookId,
         title: "Chapter with Text",
         slug: "chapter-with-text",
@@ -225,12 +229,12 @@ describe("chapters", () => {
     });
 
     test("throws when book does not exist", async () => {
-      const t = setup();
-      const bookId = await createTestBook(t);
-      await t.mutation(api.books.remove, { bookId });
+      const { asAdmin } = setup();
+      const bookId = await createTestBook(asAdmin);
+      await asAdmin.mutation(api.books.remove, { bookId });
 
       await expect(
-        t.mutation(api.chapters.create, {
+        asAdmin.mutation(api.chapters.create, {
           bookId,
           title: "Orphan Chapter",
           slug: "orphan",
@@ -242,10 +246,10 @@ describe("chapters", () => {
 
   describe("updateStatus", () => {
     test("transitions chapter status", async () => {
-      const t = setup();
-      const bookId = await createTestBook(t);
+      const { t, asAdmin } = setup();
+      const bookId = await createTestBook(asAdmin);
 
-      const chapterId = await t.mutation(api.chapters.create, {
+      const chapterId = await asAdmin.mutation(api.chapters.create, {
         bookId,
         title: "Status Test",
         slug: "status-test",
@@ -253,7 +257,7 @@ describe("chapters", () => {
       });
 
       // draft -> processing
-      await t.mutation(api.chapters.updateStatus, {
+      await asAdmin.mutation(api.chapters.updateStatus, {
         chapterId,
         status: "processing",
       });
@@ -262,7 +266,7 @@ describe("chapters", () => {
       expect(chapters[0].status).toBe("processing");
 
       // processing -> review
-      await t.mutation(api.chapters.updateStatus, {
+      await asAdmin.mutation(api.chapters.updateStatus, {
         chapterId,
         status: "review",
       });
@@ -271,7 +275,7 @@ describe("chapters", () => {
       expect(chapters[0].status).toBe("review");
 
       // review -> published
-      await t.mutation(api.chapters.updateStatus, {
+      await asAdmin.mutation(api.chapters.updateStatus, {
         chapterId,
         status: "published",
       });
@@ -281,9 +285,9 @@ describe("chapters", () => {
     });
 
     test("throws when chapter does not exist", async () => {
-      const t = setup();
-      const bookId = await createTestBook(t);
-      const chapterId = await t.mutation(api.chapters.create, {
+      const { asAdmin } = setup();
+      const bookId = await createTestBook(asAdmin);
+      const chapterId = await asAdmin.mutation(api.chapters.create, {
         bookId,
         title: "Temp",
         slug: "temp",
@@ -291,10 +295,10 @@ describe("chapters", () => {
       });
 
       // Delete the book (cascades to chapter)
-      await t.mutation(api.books.remove, { bookId });
+      await asAdmin.mutation(api.books.remove, { bookId });
 
       await expect(
-        t.mutation(api.chapters.updateStatus, {
+        asAdmin.mutation(api.chapters.updateStatus, {
           chapterId,
           status: "published",
         }),
@@ -304,17 +308,17 @@ describe("chapters", () => {
 
   describe("update", () => {
     test("updates chapter fields", async () => {
-      const t = setup();
-      const bookId = await createTestBook(t);
+      const { t, asAdmin } = setup();
+      const bookId = await createTestBook(asAdmin);
 
-      const chapterId = await t.mutation(api.chapters.create, {
+      const chapterId = await asAdmin.mutation(api.chapters.create, {
         bookId,
         title: "Original",
         slug: "original",
         order: 0,
       });
 
-      await t.mutation(api.chapters.update, {
+      await asAdmin.mutation(api.chapters.update, {
         chapterId,
         title: "Updated Title",
         order: 5,

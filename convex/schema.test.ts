@@ -8,9 +8,10 @@ const modules = import.meta.glob("./**/*.ts");
 describe("books", () => {
   test("create and list published public books", async () => {
     const t = convexTest(schema, modules);
+    const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
 
     // Create a published public book
-    await t.mutation(api.books.create, {
+    await asAdmin.mutation(api.books.create, {
       title: "The Republic",
       author: "Plato",
       slug: "the-republic",
@@ -29,9 +30,10 @@ describe("books", () => {
 
   test("private books do not appear in public list", async () => {
     const t = convexTest(schema, modules);
+    const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
 
     // Create a private book
-    await t.mutation(api.books.create, {
+    await asAdmin.mutation(api.books.create, {
       title: "Private Notes",
       author: "Author",
       slug: "private-notes",
@@ -41,7 +43,7 @@ describe("books", () => {
     });
 
     // Create a public but draft book
-    await t.mutation(api.books.create, {
+    await asAdmin.mutation(api.books.create, {
       title: "Draft Book",
       author: "Author",
       slug: "draft-book",
@@ -51,7 +53,7 @@ describe("books", () => {
     });
 
     // Create a public published book
-    await t.mutation(api.books.create, {
+    await asAdmin.mutation(api.books.create, {
       title: "Public Book",
       author: "Author",
       slug: "public-book",
@@ -67,8 +69,9 @@ describe("books", () => {
 
   test("getBySlug returns the correct book", async () => {
     const t = convexTest(schema, modules);
+    const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
 
-    await t.mutation(api.books.create, {
+    await asAdmin.mutation(api.books.create, {
       title: "Meditations",
       author: "Marcus Aurelius",
       slug: "meditations",
@@ -96,8 +99,9 @@ describe("books", () => {
 describe("chapters", () => {
   test("chapters are returned in order", async () => {
     const t = convexTest(schema, modules);
+    const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
 
-    const bookId = await t.mutation(api.books.create, {
+    const bookId = await asAdmin.mutation(api.books.create, {
       title: "Test Book",
       author: "Author",
       slug: "test-book",
@@ -140,8 +144,9 @@ describe("chapters", () => {
 
   test("getBySlug returns the correct chapter", async () => {
     const t = convexTest(schema, modules);
+    const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
 
-    const bookId = await t.mutation(api.books.create, {
+    const bookId = await asAdmin.mutation(api.books.create, {
       title: "Test Book",
       author: "Author",
       slug: "test-book",
@@ -172,8 +177,9 @@ describe("chapters", () => {
 describe("sections", () => {
   test("sections are returned in order", async () => {
     const t = convexTest(schema, modules);
+    const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
 
-    const bookId = await t.mutation(api.books.create, {
+    const bookId = await asAdmin.mutation(api.books.create, {
       title: "Test Book",
       author: "Author",
       slug: "test-book",
@@ -227,8 +233,9 @@ describe("sections", () => {
 describe("definitions", () => {
   test("definition occurrences correctly join with definitions", async () => {
     const t = convexTest(schema, modules);
+    const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
 
-    const bookId = await t.mutation(api.books.create, {
+    const bookId = await asAdmin.mutation(api.books.create, {
       title: "Test Book",
       author: "Author",
       slug: "test-book",
@@ -307,8 +314,9 @@ describe("definitions", () => {
 
   test("listBySection returns empty array when no occurrences", async () => {
     const t = convexTest(schema, modules);
+    const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
 
-    const bookId = await t.mutation(api.books.create, {
+    const bookId = await asAdmin.mutation(api.books.create, {
       title: "Test Book",
       author: "Author",
       slug: "test-book",

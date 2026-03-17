@@ -33,8 +33,9 @@ describe("userBooks", () => {
         slug: "other-user-book",
       });
 
-      // Create a public book owned by user_1 (via books.create)
-      await t.mutation(api.books.create, {
+      // Create a public book owned by user_1 (via books.create, requires admin)
+      const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
+      await asAdmin.mutation(api.books.create, {
         title: "Public Book",
         author: "Author One",
         slug: "public-book",

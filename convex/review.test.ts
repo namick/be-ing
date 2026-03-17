@@ -7,7 +7,9 @@ const modules = import.meta.glob("./**/*.ts");
 
 /** Helper to create a book, chapter, process it, and land in "review" status */
 async function setupReviewState(t: ReturnType<typeof convexTest>) {
-  const bookId = await t.mutation(api.books.create, {
+  const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
+
+  const bookId = await asAdmin.mutation(api.books.create, {
     title: "Test Book",
     author: "Author",
     slug: "test-book",
@@ -28,7 +30,7 @@ async function setupReviewState(t: ReturnType<typeof convexTest>) {
     });
   });
 
-  const jobId = await t.mutation(api.processing.startProcessing, {
+  const jobId = await asAdmin.mutation(api.processing.startProcessing, {
     chapterId: chapterId!,
     requestedBy: "user_123",
   });
@@ -82,7 +84,7 @@ async function setupReviewState(t: ReturnType<typeof convexTest>) {
     ],
   });
 
-  return { bookId, chapterId: chapterId!, jobId };
+  return { bookId, chapterId: chapterId!, jobId, asAdmin };
 }
 
 describe("getChapterReview", () => {
@@ -123,10 +125,10 @@ describe("getChapterReview", () => {
 
   test("returns null for non-existent chapter", async () => {
     const t = convexTest(schema, modules);
-    const { chapterId, bookId } = await setupReviewState(t);
+    const { chapterId, bookId, asAdmin } = await setupReviewState(t);
 
     // Delete the book (cascades to chapter)
-    await t.mutation(api.books.remove, { bookId });
+    await asAdmin.mutation(api.books.remove, { bookId });
 
     const review = await t.query(api.review.getChapterReview, { chapterId });
     expect(review).toBeNull();
@@ -147,7 +149,8 @@ describe("getProcessingStatus", () => {
 
   test("returns null when no jobs exist", async () => {
     const t = convexTest(schema, modules);
-    const bookId = await t.mutation(api.books.create, {
+    const asAdmin = t.withIdentity({ subject: "admin_1", metadata: { role: "admin" } });
+    const bookId = await asAdmin.mutation(api.books.create, {
       title: "Empty Book",
       author: "Author",
       slug: "empty-book",
@@ -177,12 +180,12 @@ describe("getProcessingStatus", () => {
 describe("updateSection", () => {
   test("modifies section fields", async () => {
     const t = convexTest(schema, modules);
-    const { chapterId } = await setupReviewState(t);
+    const { chapterId, asAdmin } = await setupReviewState(t);
 
     const review = await t.query(api.review.getChapterReview, { chapterId });
     const sectionId = review!.sections[0]._id;
 
-    await t.mutation(api.review.updateSection, {
+    await asAdmin.mutation(api.review.updateSection, {
       sectionId,
       title: "Updated Title",
       description: "Updated description.",
@@ -203,13 +206,13 @@ describe("updateSection", () => {
 
   test("updates only specified fields", async () => {
     const t = convexTest(schema, modules);
-    const { chapterId } = await setupReviewState(t);
+    const { chapterId, asAdmin } = await setupReviewState(t);
 
     const review = await t.query(api.review.getChapterReview, { chapterId });
     const sectionId = review!.sections[0]._id;
 
     // Only update title
-    await t.mutation(api.review.updateSection, {
+    await asAdmin.mutation(api.review.updateSection, {
       sectionId,
       title: "New Title Only",
     });
@@ -229,16 +232,16 @@ describe("updateSection", () => {
 
   test("throws when section does not exist", async () => {
     const t = convexTest(schema, modules);
-    const { chapterId } = await setupReviewState(t);
+    const { chapterId, asAdmin } = await setupReviewState(t);
 
     const review = await t.query(api.review.getChapterReview, { chapterId });
     const sectionId = review!.sections[0]._id;
 
     // Remove section first
-    await t.mutation(api.review.removeSection, { sectionId });
+    await asAdmin.mutation(api.review.removeSection, { sectionId });
 
     await expect(
-      t.mutation(api.review.updateSection, {
+      asAdmin.mutation(api.review.updateSection, {
         sectionId,
         title: "Should fail",
       }),
@@ -249,12 +252,12 @@ describe("updateSection", () => {
 describe("updateDefinitionOccurrence", () => {
   test("modifies inContext field", async () => {
     const t = convexTest(schema, modules);
-    const { chapterId } = await setupReviewState(t);
+    const { chapterId, asAdmin } = await setupReviewState(t);
 
     const review = await t.query(api.review.getChapterReview, { chapterId });
     const occurrenceId = review!.sections[0].definitionOccurrences[0]._id;
 
-    await t.mutation(api.review.updateDefinitionOccurrence, {
+    await asAdmin.mutation(api.review.updateDefinitionOccurrence, {
       occurrenceId,
       inContext: "Updated in-context explanation.",
     });
@@ -269,16 +272,16 @@ describe("updateDefinitionOccurrence", () => {
 
   test("throws when occurrence does not exist", async () => {
     const t = convexTest(schema, modules);
-    const { chapterId } = await setupReviewState(t);
+    const { chapterId, asAdmin } = await setupReviewState(t);
 
     const review = await t.query(api.review.getChapterReview, { chapterId });
     const occurrenceId = review!.sections[0].definitionOccurrences[0]._id;
 
     // Remove it first
-    await t.mutation(api.review.removeDefinitionOccurrence, { occurrenceId });
+    await asAdmin.mutation(api.review.removeDefinitionOccurrence, { occurrenceId });
 
     await expect(
-      t.mutation(api.review.updateDefinitionOccurrence, {
+      asAdmin.mutation(api.review.updateDefinitionOccurrence, {
         occurrenceId,
         inContext: "Should fail",
       }),
@@ -289,13 +292,13 @@ describe("updateDefinitionOccurrence", () => {
 describe("updateDefinition", () => {
   test("modifies definition term and description", async () => {
     const t = convexTest(schema, modules);
-    const { chapterId } = await setupReviewState(t);
+    const { chapterId, asAdmin } = await setupReviewState(t);
 
     const review = await t.query(api.review.getChapterReview, { chapterId });
     const definitionId =
       review!.sections[0].definitionOccurrences[0].definition!._id;
 
-    await t.mutation(api.review.updateDefinition, {
+    await asAdmin.mutation(api.review.updateDefinition, {
       definitionId,
       term: "Eudaemonia",
       description: "Updated definition of flourishing.",
@@ -317,7 +320,7 @@ describe("updateDefinition", () => {
 describe("removeSection", () => {
   test("deletes the section and cascades to its occurrences", async () => {
     const t = convexTest(schema, modules);
-    const { chapterId } = await setupReviewState(t);
+    const { chapterId, asAdmin } = await setupReviewState(t);
 
     const review = await t.query(api.review.getChapterReview, { chapterId });
     expect(review!.sections).toHaveLength(2);
@@ -325,7 +328,7 @@ describe("removeSection", () => {
     const sectionId = review!.sections[0]._id;
     const occurrenceId = review!.sections[0].definitionOccurrences[0]._id;
 
-    await t.mutation(api.review.removeSection, { sectionId });
+    await asAdmin.mutation(api.review.removeSection, { sectionId });
 
     // Should only have 1 section left
     const updatedReview = await t.query(api.review.getChapterReview, {
@@ -343,16 +346,16 @@ describe("removeSection", () => {
 
   test("throws when section does not exist", async () => {
     const t = convexTest(schema, modules);
-    const { chapterId } = await setupReviewState(t);
+    const { chapterId, asAdmin } = await setupReviewState(t);
 
     const review = await t.query(api.review.getChapterReview, { chapterId });
     const sectionId = review!.sections[0]._id;
 
-    await t.mutation(api.review.removeSection, { sectionId });
+    await asAdmin.mutation(api.review.removeSection, { sectionId });
 
     // Trying again should throw
     await expect(
-      t.mutation(api.review.removeSection, { sectionId }),
+      asAdmin.mutation(api.review.removeSection, { sectionId }),
     ).rejects.toThrow("Section not found");
   });
 });
@@ -360,14 +363,14 @@ describe("removeSection", () => {
 describe("removeDefinitionOccurrence", () => {
   test("deletes just the occurrence, not the section or definition", async () => {
     const t = convexTest(schema, modules);
-    const { chapterId } = await setupReviewState(t);
+    const { chapterId, asAdmin } = await setupReviewState(t);
 
     const review = await t.query(api.review.getChapterReview, { chapterId });
     const occurrenceId = review!.sections[0].definitionOccurrences[0]._id;
     const definitionId =
       review!.sections[0].definitionOccurrences[0].definition!._id;
 
-    await t.mutation(api.review.removeDefinitionOccurrence, { occurrenceId });
+    await asAdmin.mutation(api.review.removeDefinitionOccurrence, { occurrenceId });
 
     // Section should still exist but with no occurrences
     const updatedReview = await t.query(api.review.getChapterReview, {
@@ -386,15 +389,15 @@ describe("removeDefinitionOccurrence", () => {
 
   test("throws when occurrence does not exist", async () => {
     const t = convexTest(schema, modules);
-    const { chapterId } = await setupReviewState(t);
+    const { chapterId, asAdmin } = await setupReviewState(t);
 
     const review = await t.query(api.review.getChapterReview, { chapterId });
     const occurrenceId = review!.sections[0].definitionOccurrences[0]._id;
 
-    await t.mutation(api.review.removeDefinitionOccurrence, { occurrenceId });
+    await asAdmin.mutation(api.review.removeDefinitionOccurrence, { occurrenceId });
 
     await expect(
-      t.mutation(api.review.removeDefinitionOccurrence, { occurrenceId }),
+      asAdmin.mutation(api.review.removeDefinitionOccurrence, { occurrenceId }),
     ).rejects.toThrow("Definition occurrence not found");
   });
 });
