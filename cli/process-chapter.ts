@@ -119,7 +119,7 @@ async function processChapter(chapterId: string) {
 // Parse args
 const chapterId = process.argv[2];
 if (!chapterId) {
-  console.error("Usage: npm run process-chapter <chapterId>");
+  console.error("Usage: pnpm process-chapter <chapterId>");
   console.error("");
   console.error("  chapterId: The Convex document ID for the chapter to process");
   console.error("");

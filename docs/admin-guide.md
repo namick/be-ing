@@ -14,7 +14,7 @@ AI processing is done locally via a CLI tool that uses your Claude subscription 
 
 ## Prerequisites
 
-- The dev servers running (`npx convex dev` + `npm run dev`)
+- The dev servers running (`pnpm convex dev` + `pnpm dev`)
 - [Claude Code](https://claude.com/claude-code) installed and authenticated with your Claude subscription
 - Signed in to the app at http://localhost:3000
 - Admin role configured (see below)
@@ -97,24 +97,24 @@ This is the core step. The CLI tool sends the chapter text to Claude via your su
 
 After creating a chapter, you need its Convex document ID. You can find this in the Convex dashboard:
 
-1. Go to your Convex dashboard (the URL printed when you ran `npx convex dev`)
+1. Go to your Convex dashboard (the URL printed when you ran `pnpm convex dev`)
 2. Navigate to the **chapters** table
 3. Find your chapter and copy its `_id` value (looks like `k57...abc`)
 
 Alternatively, use the Convex CLI:
 ```bash
-npx convex run chapters:listByBook '{"bookId": "<your-book-id>"}'
+pnpm convex run chapters:listByBook '{"bookId": "<your-book-id>"}'
 ```
 
 ### Run the Processor
 
 ```bash
-npm run process-chapter <chapterId>
+pnpm process-chapter <chapterId>
 ```
 
 Example:
 ```bash
-npm run process-chapter k57abc123def456
+pnpm process-chapter k57abc123def456
 ```
 
 The CLI will print progress as it goes through 4 steps:
@@ -218,14 +218,14 @@ When importing a large book with many chapters:
 
 2. **Process chapters sequentially** — each CLI run uses your Claude subscription, and the AI needs context from the full chapter text:
    ```bash
-   npm run process-chapter <chapter1-id>
-   npm run process-chapter <chapter2-id>
-   npm run process-chapter <chapter3-id>
+   pnpm process-chapter <chapter1-id>
+   pnpm process-chapter <chapter2-id>
+   pnpm process-chapter <chapter3-id>
    ```
 
 3. **Use `haiku` for drafts, `sonnet` for final** — if you want to quickly test the pipeline on a chapter, process it with the faster/cheaper model first:
    ```bash
-   CLAUDE_MODEL=haiku npm run process-chapter <chapterId>
+   CLAUDE_MODEL=haiku pnpm process-chapter <chapterId>
    ```
    Then reject and re-process with `sonnet` for the final version.
 

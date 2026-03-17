@@ -192,7 +192,7 @@ Admin/user pastes raw text
 - **Actions** (external API calls): `processChapter` orchestrator, individual AI step actions
 - **Internal mutations**: Save drafts, update job status, save suggestions
 - **Scheduled functions**: Break long-running AI into steps with retry logic
-- For public content: **Local CLI tool** (`npx process-chapter`) using Claude Agent SDK — reads chapter from Convex, processes locally using subscription-based Claude, pushes results back to Convex via mutations
+- For public content: **Local CLI tool** (`pnpm process-chapter`) using Claude Agent SDK — reads chapter from Convex, processes locally using subscription-based Claude, pushes results back to Convex via mutations
 - For user content: Convex actions call the configured AI provider directly (API-based)
 
 ### Review Workflow
@@ -319,7 +319,7 @@ All code is developed test-first. Write failing tests before implementation code
 
 ### Phase 3: AI Pipeline + Content Migration
 14. Define `AIProvider` interface and types
-15. Build local CLI tool (`npm run process-chapter`) using `@anthropic-ai/claude-agent-sdk` — runs through Claude Code with subscription, no API key needed
+15. Build local CLI tool (`pnpm process-chapter`) using `@anthropic-ai/claude-agent-sdk` — runs through Claude Code with subscription, no API key needed
 16. Build Convex orchestrator action + step actions (for user content via mock provider)
 17. Build review workflow UI
 18. Connect paste-raw-text → AI processing → review → publish flow
