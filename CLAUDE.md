@@ -10,6 +10,7 @@ npx convex dev           # Convex dev server (separate terminal)
 npm test                 # Run tests in watch mode
 npm run test:run         # Run tests once
 npm run process-chapter  # Process a chapter with AI (local CLI)
+npm run import-book      # Import a book from Project Gutenberg
 ```
 
 ## Environment Variables
@@ -49,7 +50,17 @@ The web UI "Process with AI" button uses a mock provider for testing the pipelin
 - `(dashboard)` — User's private books
 - `(auth)` — Sign in/up pages
 
+## Book Import
+
+```bash
+npm run import-book -- --id 2680              # Import by Gutenberg ID
+npm run import-book -- --search "meditations"  # Search and pick
+npm run import-book -- --file book.epub        # Import local file
+```
+
+Requires `NEXT_PUBLIC_CONVEX_URL`. AI features require Claude Code installed.
+
 ## Testing
 
-TDD approach. 21 test files, 157+ tests.
+TDD approach. 24 test files, 204+ tests.
 Tests next to source: `foo.ts` → `foo.test.ts`
