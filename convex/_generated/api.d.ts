@@ -20,6 +20,7 @@ import type * as highlights from "../highlights.js";
 import type * as import_ from "../import.js";
 import type * as internal_ from "../internal.js";
 import type * as library from "../library.js";
+import type * as lookup from "../lookup.js";
 import type * as processing from "../processing.js";
 import type * as reading from "../reading.js";
 import type * as review from "../review.js";
@@ -48,6 +49,7 @@ declare const fullApi: ApiFromModules<{
   import: typeof import_;
   internal: typeof internal_;
   library: typeof library;
+  lookup: typeof lookup;
   processing: typeof processing;
   reading: typeof reading;
   review: typeof review;

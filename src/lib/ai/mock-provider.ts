@@ -61,9 +61,11 @@ export class MockAIProvider implements AIProvider {
     terms: TermIdentification[],
     sections: SectionSplit[],
     authorName: string,
+    bookId?: string,
   ): Promise<DefinitionDraft[]> {
     void sections;
     void authorName;
+    void bookId;
     return terms.map((t) => ({
       term: t.term,
       slug: t.slug,

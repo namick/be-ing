@@ -40,6 +40,7 @@ export interface AIProvider {
     terms: TermIdentification[],
     sections: SectionSplit[],
     authorName: string,
+    bookId?: string,
   ): Promise<DefinitionDraft[]>;
   suggestVideoMatches(
     sections: SectionSplit[],
