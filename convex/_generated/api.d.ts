@@ -17,6 +17,7 @@ import type * as cli from "../cli.js";
 import type * as collections from "../collections.js";
 import type * as definitions from "../definitions.js";
 import type * as highlights from "../highlights.js";
+import type * as import_ from "../import.js";
 import type * as internal_ from "../internal.js";
 import type * as library from "../library.js";
 import type * as processing from "../processing.js";
@@ -44,6 +45,7 @@ declare const fullApi: ApiFromModules<{
   collections: typeof collections;
   definitions: typeof definitions;
   highlights: typeof highlights;
+  import: typeof import_;
   internal: typeof internal_;
   library: typeof library;
   processing: typeof processing;
