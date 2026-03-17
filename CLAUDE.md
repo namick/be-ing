@@ -11,6 +11,8 @@ pnpm test                # Run tests in watch mode
 pnpm test:run            # Run tests once
 pnpm process-chapter     # Process a chapter with AI (local CLI)
 pnpm import-book         # Import a book from Project Gutenberg
+pnpm review-book         # Review a book's definitions for consistency
+pnpm lookup              # Look up definitions in the database
 ```
 
 ## Environment Variables
@@ -22,6 +24,10 @@ Copy `.env.local.example` to `.env.local` and fill in:
 - `CLERK_JWT_ISSUER_DOMAIN` — from Clerk dashboard
 - `NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL` — set to `/`
 - `NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL` — set to `/`
+
+Clerk also requires a **JWT template named "convex"** in the Clerk Dashboard → JWT Templates (use the Convex preset). Include `{"metadata": "{{user.public_metadata}}"}` in the claims for admin role detection. Set `publicMetadata.role = "admin"` on admin users.
+
+`CLERK_JWT_ISSUER_DOMAIN` must also be set as a Convex environment variable (Dashboard → Settings → Environment Variables).
 
 ## AI Processing
 
@@ -60,7 +66,21 @@ pnpm import-book --file book.epub        # Import local file
 
 Requires `NEXT_PUBLIC_CONVEX_URL`. AI features require Claude Code installed.
 
+## Deployment Strategy
+
+Build content in the Convex dev backend. When ready for production:
+```bash
+pnpm convex export --include-file-storage --path ./backup  # export from dev
+pnpm convex deploy                                          # push functions to prod
+pnpm convex import --prod ./backup/snapshot_xxx.zip         # import data to prod
+```
+Content is processed once in dev, then transferred to prod. No re-processing needed.
+
+## AI Prompts
+
+All AI prompts live in `src/lib/ai/prompts.ts` (single source of truth). View them at `/admin/prompts`. Providers import templates from here via `interpolate()`.
+
 ## Testing
 
-TDD approach. 24 test files, 204+ tests.
+TDD approach. 28 test files, 247 tests.
 Tests next to source: `foo.ts` → `foo.test.ts`
