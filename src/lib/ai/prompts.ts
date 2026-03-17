@@ -295,6 +295,19 @@ Look up specific terms as needed for more detail. Then provide a structured repo
 Return your report as plain text, not JSON.`,
 };
 
+/**
+ * Interpolate {variableName} placeholders in a template.
+ * Double braces {{ and }} are treated as literal braces.
+ */
+export function interpolate(template: string, vars: Record<string, string>): string {
+  return template
+    .replace(/\{\{/g, '\x00')  // temporarily escape {{
+    .replace(/\}\}/g, '\x01')  // temporarily escape }}
+    .replace(/\{(\w+)\}/g, (_, key) => vars[key] ?? `{${key}}`)
+    .replace(/\x00/g, '{')     // restore {
+    .replace(/\x01/g, '}');    // restore }
+}
+
 // ---------------------------------------------------------------------------
 // All prompts — for the admin UI
 // ---------------------------------------------------------------------------

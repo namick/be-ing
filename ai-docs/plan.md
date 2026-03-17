@@ -1,5 +1,29 @@
 # Plan: Scalable Philosophy Reading Platform (Next.js)
 
+## Current Status
+
+**Foundation**: Next.js + Convex + Clerk + Tailwind CSS v4 initialized and building cleanly. Switched from npm to pnpm.
+
+**Schema**: Fully defined with 10 tables — books, chapters, sections, definitions, bookDefinitions, definitionOccurrences, videos, highlights, sharedReadings, collections, processingJobs. Extended with flexible work structures, import provenance, chapter types, and three-layer definitions.
+
+**Import Pipeline**: [DONE] `pnpm import-book` CLI tool imports from Project Gutenberg (3,500+ philosophy books) via Gutendex API, EPUB, or plain text. AI classifies structure type, generates metadata, detects chapters, and writes to Convex.
+
+**Processing Pipeline**: [DONE] `pnpm process-chapter` CLI tool uses Claude Agent SDK to split text into sections, identify terms, generate three-layer definitions, and suggest video matches. Claude has Bash tools to look up and reuse existing definitions.
+
+**Review Pipeline**: [DONE] `pnpm review-book` CLI tool reviews accuracy, consistency, bias, missing book-level definitions, and accessibility. Outputs structured quality report.
+
+**Lookup Tools**: [DONE] `pnpm lookup` CLI with four subcommands for querying definitions and stats, backed by Convex queries.
+
+**Admin UI**: Prompts page showing all 8 AI prompts from central registry. Book/video/collection management pages exist but are not fully wired.
+
+**Reading Experience**: Components and hooks ported from old app. Pages exist but not yet verified with real processed content.
+
+**Auth**: Clerk configured with JWT template "convex" for Convex auth. Admin role check in proxy + Convex layers.
+
+**Not yet done**: Full reading experience verification, video management wiring, library/discovery features, user content flow, social features, caching, Vercel deployment, E2E tests, content migration, processing books at scale (one test import done — Steiner — no chapters processed with real AI yet).
+
+---
+
 ## Context
 
 The current project (`be-ing`) is a Vite + React SPA that presents David Bentley Hart's philosophical text in a two-pane reading experience with scroll-driven video crossfade, proximity-based definition links, and context-sensitive vocabulary overlays. It works beautifully for one book but is entirely hardcoded — content lives in markdown files and a ~2200-line TypeScript manifest. This new project recreates the same reading experience in a scalable, database-driven architecture that can serve hundreds of public-domain philosophy books, each with AI-generated definitions and ambient video pairings.
@@ -9,11 +33,11 @@ The current project (`be-ing`) is a Vite + React SPA that presents David Bentley
 - **Framework**: Next.js (App Router) with SSG + ISR for public content
 - **Database**: Convex (reactive backend with real-time subscriptions)
 - **Auth**: Clerk (admin + user roles)
-- **AI**: Claude Agent SDK (local CLI tool) for public content + pluggable provider interface
+- **AI**: Claude Agent SDK (local CLI tools) for public content + pluggable provider interface
 - **Styling**: Tailwind CSS v4
-- **Hosting**: Vercel
+- **Package Manager**: pnpm
+- **Hosting**: Vercel (planned)
 - **Video**: Convex file storage initially, CDN migration later
-- **Repo**: New separate repository (e.g., `be-ing-next`), current project stays as reference
 
 ## Convex Schema
 
@@ -21,17 +45,21 @@ The current project (`be-ing`) is a Vite + React SPA that presents David Bentley
 
 ```
 books
-  title, author, slug, description, coverImageId
+  title, subtitle (optional), author, slug, description, coverImageId
   era, tradition, topics[], categories[]
   visibility: "public" | "private"
   ownerId (Clerk user ID)
   status: "draft" | "processing" | "review" | "published"
+  structureType: "chapters" | "books" | "dialogues" | "letters" | "meditations" | "aphorisms" | "propositions" | "continuous"
+  divisionLabel (UI label: "Chapter", "Book", "Letter", etc.)
+  sourceUrl, sourceId (e.g., Gutenberg ID), yearPublished, translator
   Indexes: by_slug, by_owner, by_visibility_status, search_books (full-text on title)
 
 chapters
   bookId → books
-  title, slug, order, rawText (original pasted text)
+  title, slug, order, rawText (original text)
   status: "draft" | "processing" | "review" | "published"
+  chapterType: "content" | "frontmatter" | "backmatter"
   Indexes: by_book_order, by_book_slug
 
 sections
@@ -41,16 +69,23 @@ sections
   Index: by_chapter_order
 
 definitions
-  term, slug, description, type: "text" | "image"
-  bookId → books (null = global/public)
-  ownerId (for private definitions)
+  term, slug, description, type: "text" | "image", imageSrc
+  sepUrl (Stanford Encyclopedia of Philosophy link)
+  bookId → books (null = global, shared across all books)
+  ownerId (for private definitions scoped to a user's books)
   Indexes: by_slug, by_book, search_definitions (full-text on term)
+
+bookDefinitions
+  definitionId → definitions
+  bookId → books
+  description (how this author uses the term in this book)
+  Indexes: by_definition_book, by_book
 
 definitionOccurrences
   definitionId → definitions
   sectionId → sections
   inContext (context-specific explanation)
-  anchorId (e.g., "def-contingency-2" — the markdown link target)
+  anchorId (e.g., "def-contingency-2")
   order
   Indexes: by_section, by_definition, by_anchor
 ```
@@ -69,7 +104,7 @@ highlights
   userId, sectionId → sections
   startOffset, endOffset, highlightedText, note, color
   isPublic (shareable)
-  Indexes: by_user_section, by_section
+  Indexes: by_user_section, by_section, by_user
 
 sharedReadings
   userId, bookId → books, shareToken
@@ -87,6 +122,74 @@ processingJobs
   provider, error, startedAt, completedAt, requestedBy
   Indexes: by_chapter, by_status
 ```
+
+## Definition Philosophy
+
+Three layers of definitions serve different reading needs:
+
+1. **Global definitions** (`definitions` table, `bookId` = null): Neutral, modern, commonly understood meaning of the term as used in philosophy today. Written so an 8th grader could understand it but a college philosophy student would respect it. Never biased toward any specific author. Shared across all books. Includes optional `sepUrl` for authoritative depth.
+
+2. **Book-level definitions** (`bookDefinitions` table): Only created when an author's usage differs meaningfully from the modern standard. Explains how THIS author uses the term in THIS book. E.g., Hart's use of "contingency" vs. the standard philosophical definition.
+
+3. **In-context definitions** (`definitionOccurrences.inContext`): Passage-specific rephrasing of what the author means by this term RIGHT HERE. Helps the reader understand the sentence they just read.
+
+Cross-book referencing: The `definitionOccurrences.by_definition` index lets you find every passage across every book where a term is used. Global definitions are reused — Claude looks up existing definitions before generating new ones.
+
+## CLI Tools
+
+### `pnpm import-book` [DONE]
+
+Imports philosophy books from Project Gutenberg or local files into Convex.
+
+**Modes**: `--id <gutenberg-id>`, `--search <query>`, `--file <path>`
+
+**Pipeline**:
+1. Fetch book from Gutendex API or read local file
+2. Parse EPUB (JSZip + Cheerio, TOC/spine/NCX support) or plain text (Gutenberg boilerplate stripping, chapter detection)
+3. AI structure detection — classifies work type (chapters, dialogues, aphorisms, etc.)
+4. AI metadata generation — era, tradition, topics, categories, description
+5. Title splitting for long Gutenberg titles (title + subtitle)
+6. Chapter type classification (content vs frontmatter vs backmatter)
+7. Write to Convex via mutations, with duplicate import detection
+
+### `pnpm process-chapter` [DONE]
+
+Processes a chapter's raw text into structured reading content using Claude Agent SDK.
+
+**Steps**:
+1. Split into sections — logical reading units with titles and descriptions
+2. Identify terms — philosophical terms, proper nouns, advanced vocabulary; flags non-standard usage
+3. Generate definitions — three-layer system; Claude has Bash tools to look up existing global definitions and reuse them via `findOrCreateDefinition` and `findOrCreateBookDefinition` helpers
+4. Suggest video matches — thematic pairing of ambient videos to sections
+
+### `pnpm review-book` [DONE]
+
+Post-processing quality review of all definitions for a book.
+
+**Reviews**: accuracy, consistency, bias, missing book-level definitions, unnecessary book-level definitions, accessibility. Claude has Bash tools to investigate specific terms. Outputs a structured quality report with severity ratings and a quality score.
+
+### `pnpm lookup` [DONE]
+
+Query definitions and stats from the command line.
+
+**Subcommands**: `definition <slug>`, `search <query>`, `book-terms <bookId>`, `stats`
+
+Backed by Convex queries in `convex/lookup.ts`.
+
+## AI Prompt Registry
+
+All 8 AI prompts live in `src/lib/ai/prompts.ts` (single source of truth). Viewable in the admin UI at `/admin/prompts`.
+
+| Prompt | Tool | Has Bash Tools | Max Turns |
+|---|---|---|---|
+| Detect Work Structure | import-book | No | 3 |
+| Restructure Chapters | import-book | No | 3 |
+| Generate Book Metadata | import-book | No | 3 |
+| Split Into Sections | process-chapter | No | 3 |
+| Identify Terms | process-chapter | No | 3 |
+| Generate Definitions (3-Layer) | process-chapter | Yes | 10 |
+| Suggest Video Matches | process-chapter | No | 3 |
+| Review Book Definitions | review-book | Yes | 20 |
 
 ## Next.js App Router Structure
 
@@ -118,6 +221,7 @@ app/
   (admin)/
     layout.tsx                        # Admin-only (Clerk role check)
     books/, videos/, collections/     # Management pages
+    prompts/page.tsx                  # View all AI prompts
 
   shared/[token]/page.tsx             # Public shared annotated reading
 ```
@@ -179,21 +283,24 @@ Admin/user pastes raw text
   → Chapter created (status: "draft")
   → AI processing triggered (status: "processing")
     1. splitIntoSections — AI identifies section breaks, generates keys/titles
-    2. identifyTerms — AI finds vocabulary needing definitions
-    3. generateDefinitions — AI writes general definition + inContext per occurrence
+    2. identifyTerms — AI finds vocabulary needing definitions, flags non-standard usage
+    3. generateDefinitions — three-layer system:
+       - Claude looks up each term via Bash tools (existing global defs reused)
+       - Global definition: neutral, modern, 8th-grader accessible
+       - Book-level definition: only if author's usage differs from standard
+       - In-context definition: passage-specific rephrasing per occurrence
+       - findOrCreateDefinition / findOrCreateBookDefinition helpers handle dedup
     4. suggestVideoMatches — AI matches sections to tagged videos by thematic relevance
   → Results saved (status: "review")
   → Admin/user reviews, edits, approves each piece
   → Published (status: "published")
 ```
 
-### Convex Implementation
+### Implementation
 
-- **Actions** (external API calls): `processChapter` orchestrator, individual AI step actions
-- **Internal mutations**: Save drafts, update job status, save suggestions
-- **Scheduled functions**: Break long-running AI into steps with retry logic
-- For public content: **Local CLI tool** (`pnpm process-chapter`) using Claude Agent SDK — reads chapter from Convex, processes locally using subscription-based Claude, pushes results back to Convex via mutations
-- For user content: Convex actions call the configured AI provider directly (API-based)
+- **Local CLI tools** (for public content): `pnpm process-chapter` and `pnpm review-book` using Claude Agent SDK with Bash tools — reads from Convex, processes locally, writes results back via mutations
+- **Convex actions** (for user content): Call configured AI provider directly (API-based); mock provider available for testing
+- **Prompts**: All prompts centralized in `src/lib/ai/prompts.ts`, visible in admin UI
 
 ### Review Workflow
 
@@ -226,130 +333,131 @@ The review UI shows AI-generated content side-by-side with editing controls:
 - Rendered via post-render DOM walk (avoids corrupting markdown parsing)
 - Sharing: generate `shareToken` URL at `/shared/[token]`, renders read-only with highlights visible
 
+## Caching Strategy (Planned)
+
+- Next.js `"use cache"` + `cacheTag` for published content
+- `generateStaticParams` for pre-rendering public book/chapter pages
+- On-demand invalidation via `revalidateTag` when content is published/updated
+- Convex query cache as second layer
+
 ## Project Structure
 
 ```
 be-ing-next/
-  app/                           # Next.js App Router (structure above)
-  components/
-    reader/                      # Reading experience components
-    library/                     # Browse/search components
-    dashboard/                   # User content management
-    admin/                       # Admin management
-    ui/                          # Shared UI (highlights, popovers, etc.)
+  src/
+    app/                             # Next.js App Router (24 pages across 5 route groups)
+    components/
+      reader/                        # Reading experience components
+      review/                        # AI content review components
+      library/                       # Browse/search components
+      dashboard/                     # User content management
+      admin/                         # Admin management
+      ui/                            # Shared UI (highlights, popovers, etc.)
+    hooks/                           # Custom React hooks
+    lib/                             # Utilities
+      ai/                            # AI providers, prompts registry, types
+      markdown/                      # Markdown parsing
+      video/                         # Video utilities
+      proximity/                     # Proximity calculations
   convex/
-    schema.ts                    # Full schema
-    books.ts, chapters.ts, sections.ts, definitions.ts, etc.  # CRUD
-    search.ts                    # Search queries
-    ai/
-      process.ts                 # Orchestrator
-      providers/types.ts         # AIProvider interface
-      providers/claude.ts        # Claude implementation
-  hooks/                         # Custom React hooks
-  lib/                           # Utilities (markdown parsing, proximity math, etc.)
+    schema.ts                        # Full schema (10 tables)
+    books.ts, chapters.ts, sections.ts, definitions.ts, etc.  # CRUD (16 modules)
+    lookup.ts                        # Definition lookup queries for CLI tools
+    search.ts                        # Search queries
   cli/
-    process-chapter.ts           # Local CLI: reads from Convex, runs Claude Agent SDK, writes back
-    providers/claude-agent.ts    # Claude Agent SDK provider implementation
-  proxy.ts                      # Clerk auth proxy (Next.js 16 convention, replaces middleware.ts)
-  public/                        # Static assets only (videos in Convex storage)
+    import-book.ts                   # Import from Gutenberg/EPUB/text
+    process-chapter.ts               # Process chapter with Claude Agent SDK
+    review-book.ts                   # Post-processing quality review
+    lib/
+      gutendex.ts                    # Gutendex API client
+      epub-parser.ts                 # EPUB parser (JSZip + Cheerio)
+      text-parser.ts                 # Plain text parser with boilerplate stripping
+      structure-detector.ts          # AI structure classification
+      lookup.ts                      # CLI definition lookup interface
+      types.ts                       # Shared types
+  proxy.ts                           # Clerk auth proxy (Next.js 16 convention)
+  public/                            # Static assets only (videos in Convex storage)
 ```
 
 ## Testing Strategy (TDD)
 
-All code is developed test-first. Write failing tests before implementation code.
+All code is developed test-first. 21 test files, 157+ tests.
 
 ### Test Stack
 - **Vitest** — Unit and integration tests (fast, Vite-native)
 - **React Testing Library** — Component tests
-- **Playwright** — E2E tests for critical reading experience flows
-
-### TDD Approach by Layer
-
-**Convex Functions (queries, mutations, actions):**
-- Use Convex's `convex-test` package for testing functions against a real-ish backend
-- Write tests first for each query/mutation: expected returns, edge cases, access control
-- Test that private content is never leaked to unauthorized users
-
-**Utility Functions (lib/, hooks logic):**
-- Pure unit tests with Vitest
-- Markdown parsing (section splitting, definition link extraction)
-- Video opacity computation
-- Proximity calculations
-
-**React Components:**
-- React Testing Library for component behavior
-- Test scroll tracking hook with mocked IntersectionObserver
-- Test proximity link activation
-- Test definition overlay display on link hover
-- Test chapter navigation
-
-**E2E (Playwright):**
-- Reading experience: load chapter, scroll, verify video crossfade + definition display
-- Admin flow: upload chapter, review AI results, publish
-- User flow: paste chapter, read private content
+- **Playwright** — E2E tests (planned, not yet started)
 
 ### Test File Convention
 - Tests live next to source: `foo.ts` → `foo.test.ts`
 - Convex tests: `convex/books.test.ts`, `convex/chapters.test.ts`, etc.
 - Component tests: `components/reader/SectionBlock.test.tsx`
-- E2E tests: `e2e/reading-experience.spec.ts`
+- CLI tests: `cli/lib/epub-parser.test.ts`, `cli/lib/text-parser.test.ts`, `cli/lib/gutendex.test.ts`
 
 ## Implementation Phases
 
 ### Phase 1: Foundation + Core Reading Experience
-1. Create new repo (`be-ing-next`), initialize Next.js + Convex + Clerk + Tailwind
-2. Define full Convex schema
-3. Port reading components from current `frontend.tsx`
-4. Extract custom hooks (scroll tracking, proximity, video opacity)
-5. Port CSS from `index.css`
-6. Build `[bookSlug]/[chapterSlug]` reader page
-7. Manually seed a small amount of Hart content to verify reading experience
-8. Verify reading experience matches current app
+1. [DONE] Create new repo, initialize Next.js + Convex + Clerk + Tailwind
+2. [DONE] Define full Convex schema (10 tables, extended with structureType, divisionLabel, chapterType, bookDefinitions, import provenance, sepUrl)
+3. Port reading components from current `frontend.tsx` — partially done, components exist but not verified with real data
+4. Extract custom hooks (scroll tracking, proximity, video opacity) — partially done
+5. Port CSS from `index.css` — partially done
+6. Build `[bookSlug]/[chapterSlug]` reader page — page exists, not verified
+7. Seed content and verify reading experience — not done (need processed chapters first)
 
 ### Phase 2: Admin + Video Management + Authorization
-9. Build admin layout with Clerk role check
-10. Video upload, tagging, and library management
-11. Book/chapter CRUD for public content
-12. Video assignment UI
-13. Admin authorization (two layers):
-    - **Proxy layer** (`proxy.ts`): Clerk `clerkMiddleware` checks `publicMetadata.role === "admin"` on `/admin(.*)` routes, redirects non-admins. This is a UX convenience, not a security boundary.
-    - **Convex layer**: `requireAdmin()` helper verifies admin role via Clerk JWT session claims. All admin mutations (book/chapter/video/collection CRUD, processing, review approval) call this before executing. This is the real security boundary.
-    - Admin role is set via Clerk dashboard: user `publicMetadata: { "role": "admin" }`
-    - Clerk session claims are configured to include `publicMetadata` so both proxy and Convex can read the role.
+8. [DONE] Build admin layout with Clerk role check
+9. [DONE] Admin authorization — proxy layer (`proxy.ts`) + Convex layer (`requireAdmin()`)
+10. [DONE] Clerk JWT template "convex" configured for auth
+11. [DONE] Admin prompts page — view all 8 AI prompts from central registry
+12. Video upload, tagging, and library management — pages exist, not fully wired
+13. Book/chapter CRUD for public content — pages exist, partially wired
+14. Video assignment UI — not done
 
-### Phase 3: AI Pipeline + Content Migration
-14. Define `AIProvider` interface and types
-15. Build local CLI tool (`pnpm process-chapter`) using `@anthropic-ai/claude-agent-sdk` — runs through Claude Code with subscription, no API key needed
-16. Build Convex orchestrator action + step actions (for user content via mock provider)
-17. Build review workflow UI
-18. Connect paste-raw-text → AI processing → review → publish flow
-19. Re-process existing Hart content through the AI pipeline to validate quality and populate the database
+### Phase 3: AI Pipeline + Import
+15. [DONE] Define `AIProvider` interface and types
+16. [DONE] Build `pnpm import-book` CLI — Gutendex API, EPUB/text parsing, AI structure detection, metadata generation, Convex mutations
+17. [DONE] Build `pnpm process-chapter` CLI — Claude Agent SDK with three-layer definitions, Bash tools for definition reuse
+18. [DONE] Build `pnpm review-book` CLI — quality review with Bash tools
+19. [DONE] Build `pnpm lookup` CLI — definition queries and stats
+20. [DONE] Central prompt registry in `src/lib/ai/prompts.ts` (8 prompts)
+21. Build review workflow UI — components exist, not fully connected
+22. Connect paste-raw-text → AI processing → review → publish flow — not done
+23. Process books at scale — one test import done (Steiner), no chapters processed with real AI yet
 
 ### Phase 4: Library & Discovery
-18. Browse page with era/tradition/topic filters
-19. Full-text search
-20. Curated collections
-21. Home page with featured content
+24. Browse page with era/tradition/topic filters — page exists, minimal
+25. Full-text search — search indexes defined, UI minimal
+26. Curated collections — page exists, minimal
+27. Home page with featured content — page exists, minimal
 
 ### Phase 5: User Content
-22. User dashboard (my books, paste chapter)
-23. Private book pipeline (same AI, private visibility)
-24. Full feature parity for private content
+28. User dashboard (my books, paste chapter) — pages exist, not tested with real flow
+29. Private book pipeline (same AI, private visibility) — not tested
+30. Full feature parity for private content — not tested
 
 ### Phase 6: Social Features
-25. Text selection + highlight creation
-26. Notes on highlights
-27. Shared readings (generate link, public read-only view)
+31. Text selection + highlight creation — components built, not e2e tested
+32. Notes on highlights — components built, not e2e tested
+33. Shared readings — components built, not e2e tested
+
+### Phase 7: Production
+34. Vercel deployment — not started
+35. Caching layer (`"use cache"` + cacheTag + revalidateTag) — not started
+36. E2E tests with Playwright — not started
+37. Content migration from old app — not started
+38. Performance optimization — not started
 
 ## Verification
 
 After each phase:
 - **Phase 1**: Open `localhost:3000/the-experience-of-god/chapter-3-1` — verify two-pane reading, scroll-driven video crossfade, proximity links, definition overlays, mobile layout all match current app
 - **Phase 2**: Upload a video via admin, assign to section, verify playback in reader
-- **Phase 3**: Paste raw text, watch AI process it, review results, publish, read the published chapter
+- **Phase 3**: Import a book, process a chapter, review results, publish, read the published chapter
 - **Phase 4**: Browse library, search for a book, open a collection, verify navigation
 - **Phase 5**: Log in as user, paste a chapter, verify private content pipeline end-to-end
 - **Phase 6**: Highlight text, add note, share link, verify shared view renders correctly
+- **Phase 7**: Deploy to Vercel, verify caching, run E2E tests, migrate content
 
 ## Key Files to Reference from Current Project
 
