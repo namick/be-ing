@@ -1,0 +1,136 @@
+#!/usr/bin/env npx tsx
+
+import { ConvexHttpClient } from "convex/browser";
+import { api } from "../convex/_generated/api";
+import { ClaudeAIProvider } from "../src/lib/ai/claude-provider";
+import type { Id } from "../convex/_generated/dataModel";
+
+const CONVEX_URL = process.env.NEXT_PUBLIC_CONVEX_URL;
+if (!CONVEX_URL) {
+  console.error("Missing NEXT_PUBLIC_CONVEX_URL environment variable.");
+  console.error("Set it in .env.local or export it before running this script.");
+  process.exit(1);
+}
+
+const client = new ConvexHttpClient(CONVEX_URL);
+const provider = new ClaudeAIProvider();
+
+async function processChapter(chapterId: string) {
+  const typedChapterId = chapterId as Id<"chapters">;
+
+  // 1. Fetch chapter data
+  console.log(`Fetching chapter: ${chapterId}`);
+  const chapter = await client.query(api.cli.getChapterForProcessing, {
+    chapterId: typedChapterId,
+  });
+  console.log(`  Title: "${chapter.title}"`);
+  console.log(`  Raw text length: ${chapter.rawText.length} characters`);
+
+  // 2. Start a processing job
+  console.log("\nStarting processing job...");
+  const jobId = await client.mutation(api.processing.startProcessing, {
+    chapterId: typedChapterId,
+    requestedBy: "cli",
+  });
+  console.log(`  Job ID: ${jobId}`);
+
+  try {
+    // 3. Split into sections
+    console.log("\nStep 1/4: Splitting into sections...");
+    const sections = await provider.splitIntoSections(chapter.rawText);
+    console.log(`  Found ${sections.length} sections`);
+    for (const s of sections) {
+      console.log(`    - ${s.sectionKey}: "${s.title}"`);
+    }
+
+    // 4. Identify terms
+    console.log("\nStep 2/4: Identifying terms...");
+    const terms = await provider.identifyTerms(sections);
+    console.log(`  Found ${terms.length} terms`);
+    for (const t of terms) {
+      console.log(`    - ${t.term} (${t.slug}) in ${t.sectionKey}`);
+    }
+
+    // 5. Generate definitions
+    console.log("\nStep 3/4: Generating definitions...");
+    const definitions = await provider.generateDefinitions(terms, sections);
+    console.log(`  Generated ${definitions.length} definitions`);
+    for (const d of definitions) {
+      console.log(
+        `    - ${d.term}: ${d.occurrences.length} occurrence(s)`,
+      );
+    }
+
+    // 6. Suggest video matches
+    console.log("\nStep 4/4: Matching videos...");
+    const videoLibrary = await client.query(
+      api.cli.getVideoLibraryForProcessing,
+      {},
+    );
+    console.log(`  Video library has ${videoLibrary.length} videos`);
+    const videoMatches = await provider.suggestVideoMatches(
+      sections,
+      videoLibrary,
+    );
+    if (videoMatches.length > 0) {
+      for (const m of videoMatches) {
+        console.log(
+          `    - ${m.sectionKey} -> ${m.videoId} (confidence: ${m.confidence})`,
+        );
+      }
+    } else {
+      console.log("  No video matches (library may be empty)");
+    }
+
+    // 7. Save results to Convex
+    console.log("\nSaving results to Convex...");
+    await client.mutation(api.processing.saveProcessingResults, {
+      chapterId: typedChapterId,
+      jobId,
+      bookId: chapter.bookId,
+      sections: sections.map((s) => ({
+        sectionKey: s.sectionKey,
+        title: s.title,
+        description: s.description,
+        markdownContent: s.markdownContent,
+      })),
+      definitions: definitions.map((d) => ({
+        term: d.term,
+        slug: d.slug,
+        description: d.description,
+        type: d.type,
+        occurrences: d.occurrences.map((o) => ({
+          sectionKey: o.sectionKey,
+          inContext: o.inContext,
+          anchorId: o.anchorId,
+        })),
+      })),
+    });
+
+    console.log("\nProcessing complete! Chapter is now in 'review' status.");
+  } catch (error) {
+    console.error("\nProcessing failed:", error);
+    // We can't call internal mutations from the client, so we log the error.
+    // The job will remain in its last status.
+    process.exit(1);
+  }
+}
+
+// Parse args
+const chapterId = process.argv[2];
+if (!chapterId) {
+  console.error("Usage: npm run process-chapter <chapterId>");
+  console.error("");
+  console.error("  chapterId: The Convex document ID for the chapter to process");
+  console.error("");
+  console.error("Environment variables:");
+  console.error("  NEXT_PUBLIC_CONVEX_URL  - Your Convex deployment URL");
+  console.error("  CLAUDE_CODE_PATH       - Path to claude executable (default: 'claude')");
+  console.error("  CLAUDE_MODEL           - Model to use (default: 'sonnet')");
+  process.exit(1);
+}
+
+processChapter(chapterId).catch((error) => {
+  console.error("Unexpected error:", error);
+  process.exit(1);
+});

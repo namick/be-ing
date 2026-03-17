@@ -1,0 +1,175 @@
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
+
+export default defineSchema({
+  books: defineTable({
+    title: v.string(),
+    author: v.string(),
+    slug: v.string(),
+    description: v.optional(v.string()),
+    coverImageId: v.optional(v.id("_storage")),
+    era: v.optional(v.string()),
+    tradition: v.optional(v.string()),
+    topics: v.optional(v.array(v.string())),
+    categories: v.optional(v.array(v.string())),
+    visibility: v.union(v.literal("public"), v.literal("private")),
+    ownerId: v.string(),
+    status: v.union(
+      v.literal("draft"),
+      v.literal("processing"),
+      v.literal("review"),
+      v.literal("published"),
+    ),
+    // Work structure classification
+    structureType: v.optional(
+      v.union(
+        v.literal("chapters"),
+        v.literal("books"),
+        v.literal("dialogues"),
+        v.literal("letters"),
+        v.literal("meditations"),
+        v.literal("aphorisms"),
+        v.literal("propositions"),
+        v.literal("continuous"),
+      ),
+    ),
+    divisionLabel: v.optional(v.string()), // UI label: "Chapter", "Book", "Letter", etc.
+    // Import provenance
+    sourceUrl: v.optional(v.string()),
+    sourceId: v.optional(v.string()), // e.g., Gutenberg ID
+    yearPublished: v.optional(v.number()),
+    translator: v.optional(v.string()),
+  })
+    .index("by_slug", ["slug"])
+    .index("by_owner", ["ownerId"])
+    .index("by_visibility_status", ["visibility", "status"])
+    .searchIndex("search_books", {
+      searchField: "title",
+      filterFields: ["visibility", "status", "era", "tradition"],
+    }),
+
+  chapters: defineTable({
+    bookId: v.id("books"),
+    title: v.string(),
+    slug: v.string(),
+    order: v.number(),
+    rawText: v.optional(v.string()),
+    status: v.union(
+      v.literal("draft"),
+      v.literal("processing"),
+      v.literal("review"),
+      v.literal("published"),
+    ),
+  })
+    .index("by_book_order", ["bookId", "order"])
+    .index("by_book_slug", ["bookId", "slug"]),
+
+  sections: defineTable({
+    chapterId: v.id("chapters"),
+    sectionKey: v.string(),
+    title: v.optional(v.string()),
+    description: v.optional(v.string()),
+    markdownContent: v.string(),
+    order: v.number(),
+    videoId: v.optional(v.id("videos")),
+    aiSuggestedVideoId: v.optional(v.id("videos")),
+  }).index("by_chapter_order", ["chapterId", "order"]),
+
+  definitions: defineTable({
+    term: v.string(),
+    slug: v.string(),
+    description: v.string(),
+    type: v.union(v.literal("text"), v.literal("image")),
+    imageSrc: v.optional(v.string()),
+    // null/undefined = global definition shared across all books
+    // set = private definition scoped to a user's book
+    bookId: v.optional(v.id("books")),
+    ownerId: v.optional(v.string()),
+  })
+    .index("by_slug", ["slug"])
+    .index("by_book", ["bookId"])
+    .searchIndex("search_definitions", {
+      searchField: "term",
+      filterFields: ["bookId"],
+    }),
+
+  definitionOccurrences: defineTable({
+    definitionId: v.id("definitions"),
+    sectionId: v.id("sections"),
+    inContext: v.string(),
+    anchorId: v.string(),
+    order: v.optional(v.number()),
+  })
+    .index("by_section", ["sectionId"])
+    .index("by_definition", ["definitionId"])
+    .index("by_anchor", ["anchorId"]),
+
+  videos: defineTable({
+    title: v.string(),
+    storageId: v.id("_storage"),
+    url: v.optional(v.string()),
+    tags: v.array(v.string()),
+    description: v.optional(v.string()),
+    durationSeconds: v.optional(v.number()),
+    uploadedBy: v.string(),
+  }).searchIndex("search_videos", {
+    searchField: "description",
+  }),
+
+  highlights: defineTable({
+    userId: v.string(),
+    sectionId: v.id("sections"),
+    startOffset: v.number(),
+    endOffset: v.number(),
+    highlightedText: v.string(),
+    note: v.optional(v.string()),
+    color: v.optional(v.string()),
+    isPublic: v.boolean(),
+  })
+    .index("by_user_section", ["userId", "sectionId"])
+    .index("by_section", ["sectionId"])
+    .index("by_user", ["userId"]),
+
+  sharedReadings: defineTable({
+    userId: v.string(),
+    bookId: v.id("books"),
+    shareToken: v.string(),
+    title: v.optional(v.string()),
+    description: v.optional(v.string()),
+    highlightIds: v.array(v.id("highlights")),
+  })
+    .index("by_token", ["shareToken"])
+    .index("by_user", ["userId"]),
+
+  collections: defineTable({
+    title: v.string(),
+    slug: v.string(),
+    description: v.string(),
+    coverImageId: v.optional(v.id("_storage")),
+    bookIds: v.array(v.id("books")),
+    curatedBy: v.string(),
+    isPublished: v.boolean(),
+  })
+    .index("by_slug", ["slug"])
+    .index("by_published", ["isPublished"]),
+
+  processingJobs: defineTable({
+    chapterId: v.id("chapters"),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("splitting"),
+      v.literal("identifying_terms"),
+      v.literal("generating_definitions"),
+      v.literal("matching_videos"),
+      v.literal("completed"),
+      v.literal("failed"),
+    ),
+    provider: v.optional(v.string()),
+    error: v.optional(v.string()),
+    startedAt: v.optional(v.number()),
+    completedAt: v.optional(v.number()),
+    requestedBy: v.string(),
+  })
+    .index("by_chapter", ["chapterId"])
+    .index("by_status", ["status"]),
+});
