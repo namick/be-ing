@@ -3,10 +3,10 @@
 import { use, useState } from "react";
 import Link from "next/link";
 import { useQuery, useMutation } from "convex/react";
-import { api } from "../../../../../../../../convex/_generated/api";
-import type { Id } from "../../../../../../../../convex/_generated/dataModel";
-import { SectionReview } from "../../../../../../../components/review/SectionReview";
-import { ProcessingStatus } from "../../../../../../../components/review/ProcessingStatus";
+import { api } from "@/../convex/_generated/api";
+import type { Id } from "@/../convex/_generated/dataModel";
+import { SectionReview } from "@/components/review/SectionReview";
+import { ProcessingStatus } from "@/components/review/ProcessingStatus";
 
 const statusColors: Record<string, string> = {
   draft: "bg-stone-100 text-stone-600",

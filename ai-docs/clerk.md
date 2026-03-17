@@ -11,7 +11,7 @@ No signup required. Without env vars (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLER
 ## Install
 
 ```bash
-npm install @clerk/nextjs
+pnpm add @clerk/nextjs
 ```
 
 ## proxy.ts

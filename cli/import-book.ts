@@ -64,9 +64,9 @@ function slugify(text: string): string {
 function printUsage(): void {
   console.log(`
 Usage:
-  npx tsx cli/import-book.ts --id <gutenberg-id>
-  npx tsx cli/import-book.ts --search "<query>"
-  npx tsx cli/import-book.ts --file <path-to-epub-or-txt>
+  pnpm import-book --id <gutenberg-id>
+  pnpm import-book --search "<query>"
+  pnpm import-book --file <path-to-epub-or-txt>
 
 Options:
   --id <number>       Import a book by its Project Gutenberg ID
@@ -465,7 +465,7 @@ async function importBook(): Promise<void> {
   console.log(`  Status: draft`);
   console.log("\nNext steps:");
   console.log("  Process chapters with AI:");
-  console.log("    npm run process-chapter <chapterId>\n");
+  console.log("    pnpm process-chapter <chapterId>\n");
   console.log("  Chapter IDs:");
   for (const ch of chapterIds) {
     console.log(`    ${ch.title.padEnd(30)} ${ch.id}`);
