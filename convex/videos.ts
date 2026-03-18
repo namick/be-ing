@@ -19,6 +19,18 @@ export const listByCategory = query({
   },
 });
 
+export const listByStyle = query({
+  args: { category: v.string(), style: v.string() },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("videos")
+      .withIndex("by_style", (q) =>
+        q.eq("category", args.category).eq("style", args.style),
+      )
+      .collect();
+  },
+});
+
 export const getById = query({
   args: { videoId: v.id("videos") },
   handler: async (ctx, args) => {
@@ -30,6 +42,7 @@ export const getById = query({
 export const create = mutation({
   args: {
     title: v.string(),
+    style: v.string(),
     storageId: v.id("_storage"),
     tags: v.array(v.string()),
     category: v.string(),
@@ -42,6 +55,7 @@ export const create = mutation({
     if (!url) throw new Error("Failed to get storage URL");
     return await ctx.db.insert("videos", {
       title: args.title,
+      style: args.style,
       storageId: args.storageId,
       url,
       tags: args.tags,
@@ -56,6 +70,7 @@ export const create = mutation({
 export const createFromUrl = mutation({
   args: {
     title: v.string(),
+    style: v.string(),
     url: v.string(),
     tags: v.array(v.string()),
     category: v.string(),
@@ -65,6 +80,7 @@ export const createFromUrl = mutation({
   handler: async (ctx, args) => {
     return await ctx.db.insert("videos", {
       title: args.title,
+      style: args.style,
       url: args.url,
       tags: args.tags,
       category: args.category,
@@ -104,7 +120,6 @@ export const remove = mutation({
     await requireAdmin(ctx);
     const video = await ctx.db.get(args.videoId);
     if (!video) throw new Error("Video not found");
-    // Only delete from Convex storage if it was stored there
     if (video.storageId) {
       await ctx.storage.delete(video.storageId);
     }
