@@ -23,7 +23,8 @@ export const seedHartContent = mutation({
       ownerId: "seed",
       status: "published",
       era: "Contemporary",
-      tradition: "Western",
+      region: "Western",
+      school: "Christian",
       topics: ["Metaphysics", "Philosophy of Religion", "Ontology"],
     });
 

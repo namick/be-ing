@@ -19,7 +19,7 @@ describe("books", () => {
       ownerId: "user_123",
       status: "published",
       era: "Ancient",
-      tradition: "Western",
+      region: "Western",
     });
 
     const books = await t.query(api.books.list, {});

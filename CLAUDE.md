@@ -13,6 +13,7 @@ pnpm process-chapter     # Process a chapter with AI (local CLI)
 pnpm import-book         # Import a book from Project Gutenberg
 pnpm review-book         # Review a book's definitions for consistency
 pnpm lookup              # Look up definitions in the database
+pnpm upload-video        # Upload background videos to Vercel Blob
 ```
 
 ## Environment Variables
@@ -65,6 +66,18 @@ pnpm import-book --file book.epub        # Import local file
 ```
 
 Requires `NEXT_PUBLIC_CONVEX_URL`. AI features require Claude Code installed.
+
+## Video Upload
+
+```bash
+pnpm upload-video --file video.mp4 --title "Title" --category metaphysics
+pnpm upload-video --dir ./videos       # Bulk upload from directory
+pnpm upload-video --list               # List uploaded videos
+```
+
+Videos are stored in **Vercel Blob** (not Convex file storage) so the same URLs work in both dev and production. Requires `BLOB_READ_WRITE_TOKEN` from Vercel Dashboard → Storage → Blob.
+
+Video files go in the `videos/` directory (gitignored), organized by category and prompt folder. Each prompt folder has a `prompt.txt` for the video generation tool. See `ai-docs/video-system-plan.md` for details.
 
 ## Deployment Strategy
 

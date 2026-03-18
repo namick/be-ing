@@ -51,7 +51,7 @@ export default function AdminBooksPage() {
                   Era
                 </th>
                 <th className="hidden px-4 py-3 font-medium text-stone-600 md:table-cell">
-                  Tradition
+                  Region
                 </th>
                 <th className="px-4 py-3 font-medium text-stone-600">
                   Status
@@ -79,7 +79,7 @@ export default function AdminBooksPage() {
                     {book.era ?? "-"}
                   </td>
                   <td className="hidden px-4 py-3 text-stone-500 md:table-cell">
-                    {book.tradition ?? "-"}
+                    {book.region ?? "-"}
                   </td>
                   <td className="px-4 py-3">
                     <span

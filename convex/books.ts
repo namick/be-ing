@@ -47,9 +47,9 @@ export const create = mutation({
     description: v.optional(v.string()),
     coverImageId: v.optional(v.id("_storage")),
     era: v.optional(v.string()),
-    tradition: v.optional(v.string()),
+    region: v.optional(v.string()),
+    school: v.optional(v.string()),
     topics: v.optional(v.array(v.string())),
-    categories: v.optional(v.array(v.string())),
     visibility: v.union(v.literal("public"), v.literal("private")),
     ownerId: v.string(),
     status: v.union(
@@ -74,9 +74,9 @@ export const update = mutation({
     description: v.optional(v.string()),
     coverImageId: v.optional(v.id("_storage")),
     era: v.optional(v.string()),
-    tradition: v.optional(v.string()),
+    region: v.optional(v.string()),
+    school: v.optional(v.string()),
     topics: v.optional(v.array(v.string())),
-    categories: v.optional(v.array(v.string())),
     visibility: v.optional(
       v.union(v.literal("public"), v.literal("private")),
     ),

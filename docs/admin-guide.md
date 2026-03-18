@@ -71,9 +71,10 @@ Tags and descriptions are how the AI decides which video fits which section, so 
    - **Author**: Author name
    - **Slug**: Auto-generated from title, but you can edit it. This becomes the URL (e.g., `/the-experience-of-god`)
    - **Description**: Brief summary of the book
-   - **Era**: e.g., Ancient, Medieval, Modern, Contemporary
-   - **Tradition**: e.g., Western, Eastern, Islamic, Analytic
-   - **Topics**: Comma-separated (e.g., `metaphysics, consciousness, being`)
+   - **Era**: e.g., Ancient, Medieval, Early Modern, Modern, Contemporary
+   - **Region**: e.g., Western, Indian, Chinese, Japanese, African, Middle Eastern
+   - **School**: e.g., Analytic, Continental, Stoic, Buddhist, Islamic, Christian
+   - **Topics**: Select from controlled list (e.g., Metaphysics, Ethics, Epistemology)
 4. Save. The book starts in **draft** status.
 
 ## Step 3: Add Chapters

@@ -4,7 +4,8 @@ import { query } from "./_generated/server";
 export const browse = query({
   args: {
     era: v.optional(v.string()),
-    tradition: v.optional(v.string()),
+    region: v.optional(v.string()),
+    school: v.optional(v.string()),
     topic: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -18,8 +19,11 @@ export const browse = query({
     if (args.era) {
       books = books.filter((b) => b.era === args.era);
     }
-    if (args.tradition) {
-      books = books.filter((b) => b.tradition === args.tradition);
+    if (args.region) {
+      books = books.filter((b) => b.region === args.region);
+    }
+    if (args.school) {
+      books = books.filter((b) => b.school === args.school);
     }
     if (args.topic) {
       books = books.filter(

@@ -60,9 +60,9 @@ export interface RestructuredChapter {
 export interface BookMetadata {
   description: string;
   era: string; // "Ancient", "Medieval", "Early Modern", "Modern", "Contemporary"
-  tradition: string; // "Western", "Eastern", "Islamic", "Indian", etc.
-  topics: string[]; // e.g., ["metaphysics", "ontology", "being"]
-  categories: string[];
+  region: string; // "Western", "Indian", "Chinese", "Japanese", "African", "Latin American", "Middle Eastern", "Indigenous"
+  school: string; // "Analytic", "Continental", "Stoic", "Buddhist", "Islamic", "Christian", etc.
+  topics: string[]; // e.g., ["Metaphysics", "Ontology", "Ethics"]
 }
 
 // ---------------------------------------------------------------------------

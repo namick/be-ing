@@ -77,4 +77,17 @@ describe("extractJsonArray", () => {
     const result = extractJsonArray(text);
     expect(result).toEqual([]);
   });
+
+  test("skips prose [word] references before the JSON array", () => {
+    const text =
+      'I looked up [reason] and found it exists. Also checked [divine-providence].\nHere are the new definitions:\n[{"term": "distempers", "slug": "distempers"}]';
+    const result = extractJsonArray(text);
+    expect(result).toEqual([{ term: "distempers", slug: "distempers" }]);
+  });
+
+  test("handles JSON inside markdown code fences", () => {
+    const text = '```json\n[{"a": 1}, {"a": 2}]\n```';
+    const result = extractJsonArray(text);
+    expect(result).toEqual([{ a: 1 }, { a: 2 }]);
+  });
 });
