@@ -4,6 +4,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api";
 import { ClaudeAIProvider } from "../src/lib/ai/claude-provider";
 import type { Id } from "../convex/_generated/dataModel";
+import { verifyLinks } from "./lib/verify-links";
 
 const CONVEX_URL = process.env.NEXT_PUBLIC_CONVEX_URL;
 if (!CONVEX_URL) {
@@ -63,7 +64,8 @@ async function processChapter(chapterId: string) {
     const terms = await provider.identifyTerms(sections);
     console.log(`  Found ${terms.length} terms`);
     for (const t of terms) {
-      console.log(`    - ${t.term} (${t.slug}) in ${t.sectionKey}`);
+      const occCount = t.occurrences?.length ?? 1;
+      console.log(`    - ${t.term} (${t.slug}) — ${occCount} occurrence(s)`);
     }
 
     // 5. Generate definitions
@@ -81,6 +83,26 @@ async function processChapter(chapterId: string) {
       console.log(
         `    - ${d.term}: ${d.occurrences.length} occurrence(s)`,
       );
+    }
+
+    // 5b. Verify definition links
+    console.log("\nVerifying definition links...");
+    const verification = verifyLinks(sections, definitions);
+    if (verification.isValid) {
+      console.log("  All definition links verified successfully.");
+    } else {
+      if (verification.missingDefinitions.length > 0) {
+        console.warn(`  WARNING: ${verification.missingDefinitions.length} link(s) in markdown with no matching definition:`);
+        for (const m of verification.missingDefinitions) {
+          console.warn(`    - [${m.linkText}](#${m.anchorId}) in section "${m.sectionKey}"`);
+        }
+      }
+      if (verification.unusedOccurrences.length > 0) {
+        console.warn(`  WARNING: ${verification.unusedOccurrences.length} definition occurrence(s) not linked in markdown:`);
+        for (const u of verification.unusedOccurrences) {
+          console.warn(`    - ${u.term} (${u.anchorId}) in section "${u.sectionKey}"`);
+        }
+      }
     }
 
     // 6. Suggest video matches

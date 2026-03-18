@@ -88,6 +88,31 @@ async function main() {
       break;
     }
 
+    case "batch": {
+      const slugs = args;
+      if (slugs.length === 0) {
+        console.error(
+          "Usage: lookup.ts batch <slug1> <slug2> <slug3> ...",
+        );
+        process.exit(1);
+      }
+      const results = await client.query(
+        api.lookup.batchGetGlobalDefinitions,
+        { slugs },
+      );
+      for (let i = 0; i < slugs.length; i++) {
+        const r = results[i];
+        if (!r) {
+          console.log(`\n[${slugs[i]}] — no global definition found`);
+        } else {
+          console.log(`\n[${r.slug}] ${r.term}`);
+          console.log(r.description);
+          if (r.sepUrl) console.log(`SEP: ${r.sepUrl}`);
+        }
+      }
+      break;
+    }
+
     case "stats": {
       const stats = await client.query(api.lookup.getStats, {});
       console.log("DEFINITION STATISTICS:");
@@ -102,6 +127,7 @@ async function main() {
 
 Commands:
   definition <slug>      Look up a global definition by slug
+  batch <slug1> <slug2>  Look up multiple global definitions at once
   book-terms <bookId>    List all terms defined for a book
   search <query>         Search definitions by term name
   stats                  Show overall definition statistics`);
