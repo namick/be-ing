@@ -84,8 +84,10 @@ export class ClaudeAIProvider implements AIProvider {
     authorName: string,
     bookId?: string,
   ): Promise<DefinitionDraft[]> {
+    // Truncate section content to keep the prompt manageable — the
+    // per-term surroundingContext in termList already provides the key phrase.
     const sectionContext = sections
-      .map((s) => `[${s.sectionKey}]: ${s.markdownContent}`)
+      .map((s) => `[${s.sectionKey}]: ${s.markdownContent.slice(0, 400)}`)
       .join("\n\n");
     const termList = terms
       .map(

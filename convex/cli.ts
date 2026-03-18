@@ -1,9 +1,9 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server";
+import { query, mutation } from "./_generated/server";
 
 /**
- * Public queries used by the local CLI tool to read data
- * needed for chapter processing.
+ * Public queries and mutations used by the local CLI tool
+ * for chapter processing. No auth required — CLI runs locally.
  */
 
 export const getChapterForProcessing = query({
@@ -59,5 +59,57 @@ export const getVideoLibraryForProcessing = query({
       tags: v.tags,
       description: v.description,
     }));
+  },
+});
+
+export const startProcessing = mutation({
+  args: {
+    chapterId: v.id("chapters"),
+    requestedBy: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const chapter = await ctx.db.get(args.chapterId);
+    if (!chapter) {
+      throw new Error("Chapter not found");
+    }
+
+    const jobId = await ctx.db.insert("processingJobs", {
+      chapterId: args.chapterId,
+      status: "pending",
+      requestedBy: args.requestedBy,
+      startedAt: Date.now(),
+    });
+
+    await ctx.db.patch(args.chapterId, { status: "processing" });
+
+    return jobId;
+  },
+});
+
+/**
+ * Reset a chapter back to draft: delete its sections and associated
+ * definition occurrences (orphaned definitions are preserved).
+ * Used by the CLI to re-process a chapter that failed or had bad output.
+ */
+export const resetChapter = mutation({
+  args: { chapterId: v.id("chapters") },
+  handler: async (ctx, args) => {
+    const sections = await ctx.db
+      .query("sections")
+      .withIndex("by_chapter_order", (q) => q.eq("chapterId", args.chapterId))
+      .collect();
+
+    for (const section of sections) {
+      const occurrences = await ctx.db
+        .query("definitionOccurrences")
+        .withIndex("by_section", (q) => q.eq("sectionId", section._id))
+        .collect();
+      for (const occ of occurrences) {
+        await ctx.db.delete(occ._id);
+      }
+      await ctx.db.delete(section._id);
+    }
+
+    await ctx.db.patch(args.chapterId, { status: "draft" });
   },
 });

@@ -35,9 +35,15 @@ async function processChapter(chapterId: string) {
   const authorName = book.author;
   console.log(`  Author: "${authorName}"`);
 
-  // 2. Start a processing job
+  // 2. Reset if already processed (re-run scenario)
+  if (chapter.status !== "draft") {
+    console.log(`  Status is "${chapter.status}" — resetting to draft before reprocessing...`);
+    await client.mutation(api.cli.resetChapter, { chapterId: typedChapterId });
+  }
+
+  // 3. Start a processing job
   console.log("\nStarting processing job...");
-  const jobId = await client.mutation(api.processing.startProcessing, {
+  const jobId = await client.mutation(api.cli.startProcessing, {
     chapterId: typedChapterId,
     requestedBy: "cli",
   });
@@ -62,7 +68,14 @@ async function processChapter(chapterId: string) {
 
     // 5. Generate definitions
     console.log("\nStep 3/4: Generating definitions...");
-    const definitions = await provider.generateDefinitions(terms, sections, authorName, chapter.bookId);
+    const rawDefinitions = await provider.generateDefinitions(terms, sections, authorName, chapter.bookId);
+    const definitions = rawDefinitions.filter((d) => {
+      if (!d.term || !d.slug || !Array.isArray(d.occurrences)) {
+        console.warn(`  ⚠ Skipping malformed definition (missing term/slug/occurrences): ${JSON.stringify(d).slice(0, 80)}`);
+        return false;
+      }
+      return true;
+    });
     console.log(`  Generated ${definitions.length} definitions`);
     for (const d of definitions) {
       console.log(

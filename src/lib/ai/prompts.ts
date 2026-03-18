@@ -98,7 +98,9 @@ Generate definitions for a philosophy reading platform. The author is {authorNam
 
 3. "inContext" per occurrence (50-100 words): For each section where the term appears, write what the author means by this term IN THIS SPECIFIC PASSAGE. Rephrase the concept in different words to help the reader understand the sentence they just read. Start with "Here, {authorName}..."
 
-Return ONLY a JSON array:
+Return your definitions as a JSON code block and nothing else:
+
+\`\`\`json
 [{{
   "term": "string",
   "slug": "string",
@@ -107,8 +109,7 @@ Return ONLY a JSON array:
   "type": "text",
   "occurrences": [{{ "sectionKey": "string", "inContext": "Here, {authorName}...", "anchorId": "def-{{slug}}" or "def-{{slug}}-{{n}}" for repeats }}]
 }}]
-
-No other text.
+\`\`\`
 
 SECTIONS:
 {sectionContext}
@@ -227,7 +228,7 @@ export const GENERATE_BOOK_METADATA: PromptDefinition = {
   source: "cli/lib/structure-detector.ts",
   command: "pnpm import-book",
   description:
-    "Generates rich catalog metadata for an imported book: description, era, tradition, topics, and categories.",
+    "Generates rich catalog metadata for an imported book: description, era, region, school, and topics.",
   hasTools: false,
   maxTurns: 3,
   template: `You are a philosophy scholar generating catalog metadata for a reading platform.
@@ -241,9 +242,9 @@ Generate rich metadata for this work. Return ONLY a JSON object:
 {{
   "description": "<2-4 sentence description of the work suitable for a library catalog — what it's about, why it matters, its place in the philosophical tradition>",
   "era": "<exactly one of: Ancient, Medieval, Early Modern, Modern, Contemporary>",
-  "tradition": "<primary tradition, e.g.: Western, Eastern, Islamic, Indian, Chinese, African>",
-  "topics": ["<3-6 philosophical topics, e.g.: metaphysics, ethics, epistemology, logic, political philosophy, aesthetics, philosophy of mind>"],
-  "categories": ["<1-3 broader categories for browsing, e.g.: Stoicism, Existentialism, Rationalism, Empiricism, Phenomenology, Pragmatism, Analytic Philosophy>"]
+  "region": "<geographic/cultural origin, exactly one of: Western, Indian, Chinese, Japanese, African, Latin American, Middle Eastern, Indigenous>",
+  "school": "<primary philosophical school or tradition, e.g.: Analytic, Continental, Pragmatist, Existentialist, Scholastic, Stoic, Buddhist, Islamic, Christian, Jewish, Confucian, Daoist, Phenomenological, Rationalist, Empiricist>",
+  "topics": ["<typically 2-5 topics, but use more for collections, anthologies, or encyclopedic works that genuinely span many subjects. Choose from this controlled list: Metaphysics, Ontology, Epistemology, Ethics, Logic, Aesthetics, Political Philosophy, Philosophy of Mind, Philosophy of Language, Philosophy of Science, Philosophy of Religion, Philosophy of History, Philosophy of Law, Philosophy of Education, Philosophy of Mathematics, Social Philosophy, Moral Psychology, Philosophical Anthropology, Philosophy of Action, Philosophy of Perception, Philosophy of Technology, Bioethics, Environmental Ethics, Feminist Philosophy, Critical Theory, Hermeneutics, Semiotics, Rhetoric, Cosmology, Theology, Mysticism, Soteriology, Eschatology, Consciousness Studies, Free Will, Personal Identity, Causation, Time, Space, Modality, Truth, Meaning, Reference, Intentionality, Rationality, Virtue Ethics, Deontology, Consequentialism, Natural Law, Rights Theory, Justice, Liberty, Equality, Power, Authority, Democracy, Alienation, Authenticity, Absurdism, Nihilism, Pessimism, Pluralism, Relativism, Skepticism, Naturalism, Idealism, Materialism, Dualism, Monism, Pantheism, Panentheism, Apophatic Theology, Process Philosophy, Pragmatics, Ordinary Language Philosophy, Philosophy of Literature, Philosophy of Music, Philosophy of Film, Game Theory, Decision Theory, Information Theory, Complexity Theory, Systems Theory, Phenomenology of Embodiment, Death and Dying, Love and Friendship, Happiness, Suffering, Beauty, Sublime>"]
 }}
 
 No other text.`,

@@ -5,8 +5,16 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 
-const ERA_OPTIONS = ["Ancient", "Medieval", "Modern", "Contemporary"];
-const TRADITION_OPTIONS = ["Western", "Eastern", "Islamic", "African"];
+const ERA_OPTIONS = ["Ancient", "Medieval", "Early Modern", "Modern", "Contemporary"];
+const REGION_OPTIONS = ["Western", "Indian", "Chinese", "Japanese", "African", "Latin American", "Middle Eastern", "Indigenous"];
+const SCHOOL_OPTIONS = ["Analytic", "Continental", "Pragmatist", "Existentialist", "Scholastic", "Stoic", "Buddhist", "Islamic", "Christian", "Jewish", "Confucian", "Daoist", "Phenomenological"];
+const TOPIC_OPTIONS = [
+  "Metaphysics", "Ontology", "Epistemology", "Ethics", "Logic", "Aesthetics",
+  "Political Philosophy", "Philosophy of Mind", "Philosophy of Language",
+  "Philosophy of Science", "Philosophy of Religion", "Consciousness Studies",
+  "Free Will", "Virtue Ethics", "Justice", "Phenomenology of Embodiment",
+  "Theology", "Mysticism", "Nihilism", "Skepticism",
+];
 
 function SkeletonCard() {
   return (
@@ -24,15 +32,19 @@ function SkeletonCard() {
 
 export default function BrowsePage() {
   const [era, setEra] = useState<string | undefined>(undefined);
-  const [tradition, setTradition] = useState<string | undefined>(undefined);
+  const [region, setRegion] = useState<string | undefined>(undefined);
+  const [school, setSchool] = useState<string | undefined>(undefined);
+  const [topic, setTopic] = useState<string | undefined>(undefined);
 
-  const books = useQuery(api.library.browse, { era, tradition });
+  const books = useQuery(api.library.browse, { era, region, school, topic });
 
-  const hasFilters = era !== undefined || tradition !== undefined;
+  const hasFilters = era !== undefined || region !== undefined || school !== undefined || topic !== undefined;
 
   function clearFilters() {
     setEra(undefined);
-    setTradition(undefined);
+    setRegion(undefined);
+    setSchool(undefined);
+    setTopic(undefined);
   }
 
   return (
@@ -61,17 +73,57 @@ export default function BrowsePage() {
           ))}
         </div>
 
-        {/* Tradition chips */}
+        {/* Region chips */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-stone-500">Tradition</span>
-          {TRADITION_OPTIONS.map((option) => (
+          <span className="text-sm font-medium text-stone-500">Region</span>
+          {REGION_OPTIONS.map((option) => (
             <button
               key={option}
               onClick={() =>
-                setTradition(tradition === option ? undefined : option)
+                setRegion(region === option ? undefined : option)
               }
               className={`rounded-full px-3 py-1 text-sm transition-colors ${
-                tradition === option
+                region === option
+                  ? "bg-stone-800 text-white"
+                  : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+              }`}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+
+        {/* School chips */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-stone-500">School</span>
+          {SCHOOL_OPTIONS.map((option) => (
+            <button
+              key={option}
+              onClick={() =>
+                setSchool(school === option ? undefined : option)
+              }
+              className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                school === option
+                  ? "bg-stone-800 text-white"
+                  : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+              }`}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+
+        {/* Topic chips */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-stone-500">Topic</span>
+          {TOPIC_OPTIONS.map((option) => (
+            <button
+              key={option}
+              onClick={() =>
+                setTopic(topic === option ? undefined : option)
+              }
+              className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                topic === option
                   ? "bg-stone-800 text-white"
                   : "bg-stone-100 text-stone-600 hover:bg-stone-200"
               }`}
@@ -130,9 +182,14 @@ export default function BrowsePage() {
                     {book.era}
                   </span>
                 )}
-                {book.tradition && (
+                {book.region && (
                   <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs text-stone-600">
-                    {book.tradition}
+                    {book.region}
+                  </span>
+                )}
+                {book.school && (
+                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs text-stone-600">
+                    {book.school}
                   </span>
                 )}
               </div>

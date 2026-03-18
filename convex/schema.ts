@@ -10,9 +10,9 @@ export default defineSchema({
     description: v.optional(v.string()),
     coverImageId: v.optional(v.id("_storage")),
     era: v.optional(v.string()),
-    tradition: v.optional(v.string()),
+    region: v.optional(v.string()),
+    school: v.optional(v.string()),
     topics: v.optional(v.array(v.string())),
-    categories: v.optional(v.array(v.string())),
     visibility: v.union(v.literal("public"), v.literal("private")),
     ownerId: v.string(),
     status: v.union(
@@ -46,7 +46,7 @@ export default defineSchema({
     .index("by_visibility_status", ["visibility", "status"])
     .searchIndex("search_books", {
       searchField: "title",
-      filterFields: ["visibility", "status", "era", "tradition"],
+      filterFields: ["visibility", "status", "era", "region", "school"],
     }),
 
   chapters: defineTable({
@@ -124,15 +124,19 @@ export default defineSchema({
 
   videos: defineTable({
     title: v.string(),
-    storageId: v.id("_storage"),
-    url: v.optional(v.string()),
+    storageId: v.optional(v.id("_storage")), // Convex storage (admin UI uploads)
+    url: v.string(), // Canonical serving URL (Vercel Blob or Convex storage)
     tags: v.array(v.string()),
+    category: v.string(), // Philosophical theme category
     description: v.optional(v.string()),
     durationSeconds: v.optional(v.number()),
     uploadedBy: v.string(),
-  }).searchIndex("search_videos", {
-    searchField: "description",
-  }),
+  })
+    .index("by_category", ["category"])
+    .searchIndex("search_videos", {
+      searchField: "description",
+      filterFields: ["category"],
+    }),
 
   highlights: defineTable({
     userId: v.string(),

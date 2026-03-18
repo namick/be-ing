@@ -495,18 +495,18 @@ async function importBook(): Promise<void> {
         : fileBuffer.toString("utf-8").slice(0, 3000);
     metadata = await generateBookMetadata(title, author, sampleText);
     console.log(`  Era:        ${metadata.era}`);
-    console.log(`  Tradition:  ${metadata.tradition}`);
+    console.log(`  Region:     ${metadata.region}`);
+    console.log(`  School:     ${metadata.school}`);
     console.log(`  Topics:     ${metadata.topics.join(", ")}`);
-    console.log(`  Categories: ${metadata.categories.join(", ")}`);
     console.log(`  Description: ${metadata.description.slice(0, 120)}...`);
   } catch (err) {
     console.warn("  Metadata generation failed, using minimal metadata:", err);
     metadata = {
       description: "",
       era: "",
-      tradition: "",
+      region: "",
+      school: "",
       topics: [],
-      categories: [],
     };
   }
 
@@ -521,9 +521,9 @@ async function importBook(): Promise<void> {
     slug,
     description: metadata.description || undefined,
     era: metadata.era || undefined,
-    tradition: metadata.tradition || undefined,
+    region: metadata.region || undefined,
+    school: metadata.school || undefined,
     topics: metadata.topics.length > 0 ? metadata.topics : undefined,
-    categories: metadata.categories.length > 0 ? metadata.categories : undefined,
     structureType: structureAnalysis.structureType,
     divisionLabel: structureAnalysis.divisionLabel,
     sourceUrl: gutenbergBook

@@ -21,7 +21,8 @@ describe("library", () => {
       visibility: "public" | "private";
       status: "draft" | "processing" | "review" | "published";
       era: string;
-      tradition: string;
+      region: string;
+      school: string;
       topics: string[];
       description: string;
     }> = {},
@@ -34,7 +35,8 @@ describe("library", () => {
       ownerId: "test",
       status: overrides.status ?? "published",
       era: overrides.era,
-      tradition: overrides.tradition,
+      region: overrides.region,
+      school: overrides.school,
       topics: overrides.topics,
       description: overrides.description,
     });
@@ -97,55 +99,79 @@ describe("library", () => {
       expect(modernBooks[0].title).toBe("Modern Book");
     });
 
-    test("filters by tradition", async () => {
+    test("filters by region", async () => {
       const { t, asAdmin } = setup();
 
       await createBook(asAdmin, {
         title: "Western Book",
         slug: "western",
-        tradition: "Western",
+        region: "Western",
       });
       await createBook(asAdmin, {
-        title: "Eastern Book",
-        slug: "eastern",
-        tradition: "Eastern",
+        title: "Indian Book",
+        slug: "indian",
+        region: "Indian",
       });
 
       const westernBooks = await t.query(api.library.browse, {
-        tradition: "Western",
+        region: "Western",
       });
       expect(westernBooks).toHaveLength(1);
       expect(westernBooks[0].title).toBe("Western Book");
     });
 
-    test("filters by both era and tradition", async () => {
+    test("filters by school", async () => {
       const { t, asAdmin } = setup();
 
       await createBook(asAdmin, {
-        title: "Ancient Western",
-        slug: "ancient-western",
-        era: "Ancient",
-        tradition: "Western",
+        title: "Stoic Book",
+        slug: "stoic",
+        school: "Stoic",
       });
       await createBook(asAdmin, {
-        title: "Ancient Eastern",
-        slug: "ancient-eastern",
+        title: "Analytic Book",
+        slug: "analytic",
+        school: "Analytic",
+      });
+
+      const stoicBooks = await t.query(api.library.browse, {
+        school: "Stoic",
+      });
+      expect(stoicBooks).toHaveLength(1);
+      expect(stoicBooks[0].title).toBe("Stoic Book");
+    });
+
+    test("filters by era, region, and school combined", async () => {
+      const { t, asAdmin } = setup();
+
+      await createBook(asAdmin, {
+        title: "Ancient Western Stoic",
+        slug: "ancient-western-stoic",
         era: "Ancient",
-        tradition: "Eastern",
+        region: "Western",
+        school: "Stoic",
       });
       await createBook(asAdmin, {
-        title: "Modern Western",
-        slug: "modern-western",
+        title: "Ancient Indian Buddhist",
+        slug: "ancient-indian-buddhist",
+        era: "Ancient",
+        region: "Indian",
+        school: "Buddhist",
+      });
+      await createBook(asAdmin, {
+        title: "Modern Western Analytic",
+        slug: "modern-western-analytic",
         era: "Modern",
-        tradition: "Western",
+        region: "Western",
+        school: "Analytic",
       });
 
       const results = await t.query(api.library.browse, {
         era: "Ancient",
-        tradition: "Western",
+        region: "Western",
       });
       expect(results).toHaveLength(1);
-      expect(results[0].title).toBe("Ancient Western");
+      expect(results[0].title).toBe("Ancient Western Stoic");
     });
 
     test("returns all published public books when no filters", async () => {

@@ -14,14 +14,49 @@ const eras = [
   "Contemporary",
 ];
 
-const traditions = [
+const regions = [
   "Western",
-  "Eastern",
-  "Islamic",
   "Indian",
   "Chinese",
+  "Japanese",
   "African",
+  "Latin American",
+  "Middle Eastern",
   "Indigenous",
+];
+
+const schools = [
+  "Analytic",
+  "Continental",
+  "Pragmatist",
+  "Existentialist",
+  "Scholastic",
+  "Stoic",
+  "Buddhist",
+  "Islamic",
+  "Christian",
+  "Jewish",
+  "Confucian",
+  "Daoist",
+  "Phenomenological",
+];
+
+const TOPIC_OPTIONS = [
+  "Metaphysics", "Ontology", "Epistemology", "Ethics", "Logic", "Aesthetics",
+  "Political Philosophy", "Philosophy of Mind", "Philosophy of Language",
+  "Philosophy of Science", "Philosophy of Religion", "Philosophy of History",
+  "Philosophy of Law", "Philosophy of Education", "Philosophy of Mathematics",
+  "Social Philosophy", "Moral Psychology", "Philosophical Anthropology",
+  "Consciousness Studies", "Free Will", "Personal Identity",
+  "Causation", "Time", "Modality", "Truth", "Meaning",
+  "Virtue Ethics", "Deontology", "Consequentialism", "Natural Law",
+  "Rights Theory", "Justice", "Liberty", "Democracy",
+  "Alienation", "Authenticity", "Absurdism", "Nihilism", "Skepticism",
+  "Naturalism", "Idealism", "Materialism", "Dualism", "Monism",
+  "Pantheism", "Theology", "Mysticism", "Apophatic Theology",
+  "Process Philosophy", "Hermeneutics", "Semiotics", "Rhetoric",
+  "Phenomenology of Embodiment", "Death and Dying", "Love and Friendship",
+  "Happiness", "Suffering", "Beauty", "Sublime",
 ];
 
 function slugify(title: string): string {
@@ -40,8 +75,9 @@ export default function NewBookPage() {
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
   const [era, setEra] = useState("");
-  const [tradition, setTradition] = useState("");
-  const [topics, setTopics] = useState("");
+  const [region, setRegion] = useState("");
+  const [school, setSchool] = useState("");
+  const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -65,13 +101,9 @@ export default function NewBookPage() {
         slug: slug || slugify(title),
         description: description.trim() || undefined,
         era: era || undefined,
-        tradition: tradition || undefined,
-        topics: topics
-          ? topics
-              .split(",")
-              .map((t) => t.trim())
-              .filter(Boolean)
-          : undefined,
+        region: region || undefined,
+        school: school || undefined,
+        topics: selectedTopics.length > 0 ? selectedTopics : undefined,
         visibility: "public",
         ownerId: "admin",
         status: "draft",
@@ -177,17 +209,17 @@ export default function NewBookPage() {
 
           <div>
             <label className="block text-sm font-medium text-stone-700">
-              Tradition
+              Region
             </label>
             <select
-              value={tradition}
-              onChange={(e) => setTradition(e.target.value)}
+              value={region}
+              onChange={(e) => setRegion(e.target.value)}
               className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
             >
-              <option value="">Select tradition...</option>
-              {traditions.map((t) => (
-                <option key={t} value={t}>
-                  {t}
+              <option value="">Select region...</option>
+              {regions.map((r) => (
+                <option key={r} value={r}>
+                  {r}
                 </option>
               ))}
             </select>
@@ -196,15 +228,48 @@ export default function NewBookPage() {
 
         <div>
           <label className="block text-sm font-medium text-stone-700">
-            Topics (comma-separated)
+            School
           </label>
-          <input
-            type="text"
-            value={topics}
-            onChange={(e) => setTopics(e.target.value)}
+          <select
+            value={school}
+            onChange={(e) => setSchool(e.target.value)}
             className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
-            placeholder="Metaphysics, Ethics, Epistemology"
-          />
+          >
+            <option value="">Select school...</option>
+            {schools.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-stone-700">
+            Topics
+          </label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {TOPIC_OPTIONS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() =>
+                  setSelectedTopics((prev) =>
+                    prev.includes(t)
+                      ? prev.filter((x) => x !== t)
+                      : [...prev, t],
+                  )
+                }
+                className={`rounded-full px-3 py-1 text-sm transition-colors ${
+                  selectedTopics.includes(t)
+                    ? "bg-stone-800 text-white"
+                    : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex gap-3 pt-2">

@@ -46,7 +46,7 @@ The current project (`be-ing`) is a Vite + React SPA that presents David Bentley
 ```
 books
   title, subtitle (optional), author, slug, description, coverImageId
-  era, tradition, topics[], categories[]
+  era, region, school, topics[], categories[]
   visibility: "public" | "private"
   ownerId (Clerk user ID)
   status: "draft" | "processing" | "review" | "published"
@@ -147,7 +147,7 @@ Imports philosophy books from Project Gutenberg or local files into Convex.
 1. Fetch book from Gutendex API or read local file
 2. Parse EPUB (JSZip + Cheerio, TOC/spine/NCX support) or plain text (Gutenberg boilerplate stripping, chapter detection)
 3. AI structure detection — classifies work type (chapters, dialogues, aphorisms, etc.)
-4. AI metadata generation — era, tradition, topics, categories, description
+4. AI metadata generation — era, region, school, topics, categories, description
 5. Title splitting for long Gutenberg titles (title + subtitle)
 6. Chapter type classification (content vs frontmatter vs backmatter)
 7. Write to Convex via mutations, with duplicate import detection
@@ -202,7 +202,7 @@ app/
 
   (library)/
     layout.tsx                        # Nav + search bar shell
-    browse/page.tsx                   # All public books with era/tradition/topic filters
+    browse/page.tsx                   # All public books with era/region/school/topic filters
     collections/page.tsx              # All curated collections
     collections/[slug]/page.tsx       # Single collection
     search/page.tsx                   # Search results
@@ -322,7 +322,7 @@ The review UI shows AI-generated content side-by-side with editing controls:
 ## Search & Discovery
 
 - **Full-text search**: Convex search indexes on `books.title` and `definitions.term`
-- **Browse/filter**: By era (Ancient, Medieval, Modern, Contemporary), tradition (Western, Eastern, Islamic), topic
+- **Browse/filter**: By era (Ancient, Medieval, Early Modern, Modern, Contemporary), region (Western, Indian, Chinese, etc.), school (Analytic, Stoic, Buddhist, etc.), topic
 - **Curated collections**: Admin-created reading paths (e.g., "Introduction to Metaphysics")
 - **Home page**: Featured collections, recently added, books by category (ISR, 60s revalidation)
 
@@ -426,7 +426,7 @@ All code is developed test-first. 21 test files, 157+ tests.
 23. Process books at scale — one test import done (Steiner), no chapters processed with real AI yet
 
 ### Phase 4: Library & Discovery
-24. Browse page with era/tradition/topic filters — page exists, minimal
+24. Browse page with era/region/school/topic filters — page exists, minimal
 25. Full-text search — search indexes defined, UI minimal
 26. Curated collections — page exists, minimal
 27. Home page with featured content — page exists, minimal
