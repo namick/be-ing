@@ -75,13 +75,19 @@ function titleCase(str: string): string {
 }
 
 /**
- * Derive a title from a filename like "01-the-ground-of-being.mp4"
+ * Derive a style slug from a folder name like "01-the-ground-of-being"
+ * → "ground-of-being"
+ */
+function styleFromFolderName(folderName: string): string {
+  return folderName.replace(/^\d+-/, "");
+}
+
+/**
+ * Derive a title from a folder name like "01-the-ground-of-being"
  * → "The Ground of Being"
  */
-function titleFromFilename(filename: string): string {
-  const name = path.basename(filename, path.extname(filename));
-  // Strip leading number prefix (e.g., "01-" or "51-")
-  const stripped = name.replace(/^\d+-/, "");
+function titleFromFolderName(folderName: string): string {
+  const stripped = styleFromFolderName(folderName);
   return titleCase(stripped.replace(/-/g, " "));
 }
 
@@ -159,6 +165,7 @@ function generateTags(category: string, title: string): string[] {
 async function uploadVideo(
   filePath: string,
   title: string,
+  style: string,
   category: string,
   description?: string,
 ): Promise<string> {
@@ -186,6 +193,7 @@ async function uploadVideo(
   const tags = generateTags(category, title);
   const videoId = await client.mutation(api.videos.createFromUrl, {
     title,
+    style,
     url: blob.url,
     tags,
     category,
@@ -204,6 +212,7 @@ async function uploadVideo(
 interface VideoToUpload {
   filePath: string;
   title: string;
+  style: string;
   category: string;
   description?: string;
 }
@@ -240,18 +249,22 @@ function scanDirectory(dirPath: string): VideoToUpload[] {
 
         for (const mp4 of mp4Files) {
           const description = readPromptDescription(promptDir);
+          const style = styleFromFolderName(sub.name);
           videos.push({
             filePath: path.join(promptDir, mp4),
-            title: titleFromFilename(sub.name),
+            title: titleFromFolderName(sub.name),
+            style,
             category,
             description,
           });
         }
       } else if (sub.name.endsWith(".mp4")) {
-        // .mp4 directly in category directory
+        // .mp4 directly in category directory — style from filename
+        const style = styleFromFolderName(path.basename(sub.name, ".mp4"));
         videos.push({
           filePath: path.join(categoryDir, sub.name),
-          title: titleFromFilename(sub.name),
+          title: titleFromFolderName(path.basename(sub.name, ".mp4")),
+          style,
           category,
         });
       }
@@ -275,20 +288,26 @@ async function listVideos(category?: string): Promise<void> {
     return;
   }
 
-  // Group by category
-  const grouped = new Map<string, typeof videos>();
+  // Group by category, then by style
+  const grouped = new Map<string, Map<string, typeof videos>>();
   for (const video of videos) {
     const cat = video.category ?? "uncategorized";
-    if (!grouped.has(cat)) grouped.set(cat, []);
-    grouped.get(cat)!.push(video);
+    const sty = video.style ?? "unknown";
+    if (!grouped.has(cat)) grouped.set(cat, new Map());
+    const styles = grouped.get(cat)!;
+    if (!styles.has(sty)) styles.set(sty, []);
+    styles.get(sty)!.push(video);
   }
 
-  for (const [cat, vids] of [...grouped.entries()].sort()) {
+  for (const [cat, styles] of [...grouped.entries()].sort()) {
     const displayName = VIDEO_CATEGORIES[cat] ?? cat;
-    console.log(`\n${displayName} (${vids.length}):`);
-    for (const v of vids) {
-      console.log(`  ${v.title.padEnd(40)} ${v._id}`);
-      if (v.url) console.log(`    ${v.url}`);
+    const totalInCat = [...styles.values()].reduce((n, v) => n + v.length, 0);
+    console.log(`\n${displayName} (${totalInCat} videos, ${styles.size} styles):`);
+    for (const [sty, vids] of [...styles.entries()].sort()) {
+      console.log(`  ${sty} (${vids.length}):`);
+      for (const v of vids) {
+        console.log(`    ${v._id}  ${v.url}`);
+      }
     }
   }
 
@@ -308,7 +327,8 @@ Usage:
 
 Options:
   --file <path>        Upload a single video file
-  --title <string>     Title for single-file upload (derived from filename if omitted)
+  --title <string>     Title for single-file upload (derived from folder name if omitted)
+  --style <slug>       Style slug (e.g. "ground-of-being") — derived from folder name if omitted
   --category <slug>    Category slug for single-file upload, or filter for --list
   --description <text> Description for single-file upload
   --dir <path>         Bulk upload from directory (auto-categorizes by subfolder)
@@ -337,6 +357,7 @@ async function main(): Promise<void> {
   let mode: "file" | "dir" | "list" | null = null;
   let filePath: string | undefined;
   let title: string | undefined;
+  let style: string | undefined;
   let category: string | undefined;
   let description: string | undefined;
   let dirPath: string | undefined;
@@ -356,6 +377,9 @@ async function main(): Promise<void> {
         break;
       case "--title":
         title = args[++i];
+        break;
+      case "--style":
+        style = args[++i];
         break;
       case "--category":
         category = args[++i];
@@ -390,13 +414,17 @@ async function main(): Promise<void> {
       process.exit(1);
     }
 
-    const resolvedTitle = title ?? titleFromFilename(filePath);
+    // Derive style from the parent directory name if not provided
+    const parentDir = path.basename(path.dirname(path.resolve(filePath)));
+    const resolvedStyle = style ?? styleFromFolderName(parentDir);
+    const resolvedTitle = title ?? titleFromFolderName(parentDir);
     console.log(`\nUploading single video:`);
     console.log(`  File:     ${filePath}`);
     console.log(`  Title:    ${resolvedTitle}`);
+    console.log(`  Style:    ${resolvedStyle}`);
     console.log(`  Category: ${VIDEO_CATEGORIES[category]}`);
 
-    await uploadVideo(filePath, resolvedTitle, category, description);
+    await uploadVideo(filePath, resolvedTitle, resolvedStyle, category, description);
 
     // Record in manifest if the file is inside a videos/ directory
     const absFile = path.resolve(filePath);
@@ -460,7 +488,7 @@ async function main(): Promise<void> {
       const v = videos[i];
       console.log(`[${i + 1}/${videos.length}] ${v.title} (${v.category})`);
       try {
-        await uploadVideo(v.filePath, v.title, v.category, v.description);
+        await uploadVideo(v.filePath, v.title, v.style, v.category, v.description);
         appendToManifest(dirPath, v.filePath);
         success++;
       } catch (err) {

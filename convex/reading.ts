@@ -82,12 +82,36 @@ export const getChapterReading = query({
     }
 
     // 5. Build videoMap: section sectionKey -> video URL
+    // Sections reference a style (e.g. "metaphysics/ground-of-being"),
+    // and we pick a random video from that style for each section.
     const videoMap: Record<string, string> = {};
+    const styleCache = new Map<string, string[]>();
+
     for (const section of sections) {
-      if (section.videoId) {
-        const video = await ctx.db.get(section.videoId);
-        if (video?.url) {
-          videoMap[section.sectionKey] = video.url;
+      if (section.videoStyle) {
+        const [cat, sty] = section.videoStyle.includes("/")
+          ? section.videoStyle.split("/", 2)
+          : ["", section.videoStyle];
+
+        const cacheKey = section.videoStyle;
+        if (!styleCache.has(cacheKey)) {
+          const styleVideos = cat
+            ? await ctx.db
+                .query("videos")
+                .withIndex("by_style", (q) => q.eq("category", cat).eq("style", sty))
+                .collect()
+            : [];
+          styleCache.set(cacheKey, styleVideos.map((v) => v.url));
+        }
+
+        const urls = styleCache.get(cacheKey)!;
+        if (urls.length > 0) {
+          // Deterministic pick based on sectionKey hash
+          let hash = 0;
+          for (let i = 0; i < section.sectionKey.length; i++) {
+            hash = hash * 31 + section.sectionKey.charCodeAt(i);
+          }
+          videoMap[section.sectionKey] = urls[Math.abs(hash) % urls.length];
         }
       }
     }

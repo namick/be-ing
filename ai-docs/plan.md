@@ -37,7 +37,7 @@ The current project (`be-ing`) is a Vite + React SPA that presents David Bentley
 - **Styling**: Tailwind CSS v4
 - **Package Manager**: pnpm
 - **Hosting**: Vercel (planned)
-- **Video**: Convex file storage initially, CDN migration later
+- **Video**: Vercel Blob (permanent URLs shared across dev/production)
 
 ## Convex Schema
 
@@ -65,7 +65,7 @@ chapters
 sections
   chapterId → chapters
   sectionKey, title, description, markdownContent, order
-  videoId → videos (assigned), aiSuggestedVideoId → videos
+  videoStyle (e.g. "metaphysics/ground-of-being"), aiSuggestedVideoStyle
   Index: by_chapter_order
 
 definitions
@@ -96,9 +96,10 @@ definitionOccurrences
 
 ```
 videos
-  title, storageId (_storage), url (optional CDN override)
-  tags[], description, durationSeconds, uploadedBy
-  Indexes: search_videos (full-text on description)
+  title, style (e.g. "ground-of-being"), url (Vercel Blob)
+  storageId (optional, admin UI only), category (e.g. "metaphysics")
+  tags[], description (prompt text), durationSeconds, uploadedBy
+  Indexes: by_category, by_style (category + style), search_videos
 
 highlights
   userId, sectionId → sections

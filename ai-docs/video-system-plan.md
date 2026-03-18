@@ -2,7 +2,13 @@
 
 ## Overview
 
-Background videos are a core part of the reading experience — they play behind philosophical text, crossfading as the reader scrolls between sections. Videos are stored in **Vercel Blob** (external, environment-independent) so the same URLs work in both dev and production Convex deployments.
+Background videos are a core part of the reading experience — they play behind philosophical text, crossfading as the reader scrolls between sections. Videos are stored in **Vercel Blob** (environment-independent) so the same URLs work in both dev and production Convex deployments.
+
+## Key Concepts
+
+- **Style** — A visual theme described by a prompt (e.g. `ground-of-being`). Each prompt folder defines one style. Many videos can share the same style.
+- **Category** — A philosophical theme grouping (e.g. `metaphysics`). Each category has 5 styles.
+- **Section → Style → Random Video** — Text sections link to a style (e.g. `metaphysics/ground-of-being`), not to a specific video. At render time, a random video from that style is selected using a deterministic hash of the section key.
 
 ## Storage Architecture
 
@@ -10,43 +16,56 @@ Background videos are a core part of the reading experience — they play behind
 
 ```
 CLI (local)
-  ├─ reads .mp4 from videos/ directory
-  ├─ uploads to Vercel Blob → permanent public CDN URL
-  └─ creates Convex record with { title, url, category, tags, description }
+  ├─ reads .mp4 files from videos/<category>/<style-folder>/
+  ├─ uploads each to Vercel Blob → permanent public CDN URL
+  └─ creates Convex record with { title, style, url, category, tags, description }
 
 Both dev and production Convex databases reference the same Blob URLs.
 No export/import needed for videos — they're URL-based.
 ```
 
-**Why not Convex file storage?** Convex dev and production deployments have isolated file storage. A `storageId` from dev won't work in production. Since the book workflow exports/imports the dev database to production, video references via `storageId` would break. Vercel Blob URLs are permanent and environment-independent.
+**Why not Convex file storage?** Convex dev and production deployments have isolated file storage. A `storageId` from dev won't work in production. Vercel Blob URLs are permanent and environment-independent.
 
-**Pricing:** ~$0.014/month to store 600MB of videos on Vercel Blob (Pro plan). Negligible.
+## Schema
 
-## Schema (implemented)
+### Videos table
 
 ```ts
 videos: defineTable({
   title: v.string(),
-  storageId: v.optional(v.id("_storage")), // Convex storage (admin UI uploads only)
-  url: v.string(),                          // Canonical serving URL (Vercel Blob)
+  style: v.string(),                        // e.g. "ground-of-being" — groups videos by visual theme
+  storageId: v.optional(v.id("_storage")),   // Convex storage (admin UI uploads only)
+  url: v.string(),                           // Canonical serving URL (Vercel Blob)
   tags: v.array(v.string()),
-  category: v.string(),                     // Philosophical theme category
-  description: v.optional(v.string()),
+  category: v.string(),                      // e.g. "metaphysics"
+  description: v.optional(v.string()),       // The prompt text that generated this style
   durationSeconds: v.optional(v.number()),
   uploadedBy: v.string(),
 })
   .index("by_category", ["category"])
-  .searchIndex("search_videos", {
-    searchField: "description",
-    filterFields: ["category"],
-  }),
+  .index("by_style", ["category", "style"])
 ```
 
-Two create paths:
-- `videos.create` — Admin UI: uploads to Convex storage, gets `storageId` + derived URL. Requires Clerk admin auth.
-- `videos.createFromUrl` — CLI: takes a Blob URL directly, no `storageId`, no auth. Follows same pattern as `import.createImportedBook`.
+Multiple videos share the same `category` + `style`. The `by_style` index enables efficient querying of all videos for a given style.
 
-## Video Categories (12 themes × 5 prompts = 60 total)
+### Sections table (video fields)
+
+```ts
+sections: defineTable({
+  // ... other fields ...
+  videoStyle: v.optional(v.string()),           // e.g. "metaphysics/ground-of-being"
+  aiSuggestedVideoStyle: v.optional(v.string()),
+})
+```
+
+Sections reference a style, not a specific video ID. At render time (`convex/reading.ts`), all videos matching the style are queried, and one is selected deterministically using a hash of the section key.
+
+### Two create paths
+
+- `videos.create` — Admin UI: uploads to Convex storage, requires Clerk admin auth
+- `videos.createFromUrl` — CLI: takes a Blob URL directly, no auth required
+
+## Video Categories (12 themes × 5 styles = 60 styles)
 
 | Category Slug | Display Name |
 |---|---|
@@ -63,47 +82,37 @@ Two create paths:
 | `time` | Philosophy of Time |
 | `nature` | Philosophy of Nature & Science |
 
-Prompts for each category live in `ai-docs/video-generation-prompts.md`.
+Prompts for each style live in `ai-docs/video-generation-prompts.md` and in `prompt.txt` files in each folder under `videos/`.
 
-## CLI: `pnpm upload-video` (implemented)
+## CLI: `pnpm upload-video`
+
+See `ai-docs/upload-video-context.md` for full usage instructions.
 
 ```bash
-# Upload a single video
-pnpm upload-video --file video.mp4 --title "The Ground of Being" --category metaphysics
-
-# Bulk upload from the videos/ directory
-pnpm upload-video --dir ./videos
-
-# List all uploaded videos
-pnpm upload-video --list
-
-# List videos in a specific category
-pnpm upload-video --list --category epistemology
+pnpm upload-video --dir ./videos             # Bulk upload new videos
+pnpm upload-video --file video.mp4 --category metaphysics  # Single file
+pnpm upload-video --list                     # List all uploaded videos
 ```
+
+The CLI:
+1. Derives **category** from the parent directory, **style** from the prompt folder name, **title** from the folder name title-cased, and **description** from `prompt.txt`
+2. Uploads the file to Vercel Blob as-is (no re-encoding)
+3. Creates a Convex record with the Blob URL
+4. Records the file in `videos/uploaded.md` to prevent re-uploads
 
 ### Directory Convention
 
 ```
-videos/                          ← gitignored
+videos/                              ← gitignored
+├── uploaded.md                      ← tracks uploaded files (auto-generated)
 ├── metaphysics/
 │   ├── 01-the-ground-of-being/
-│   │   ├── prompt.txt           ← paste into video gen tool
-│   │   └── ground-of-being.mp4  ← drop generated video here
-│   ├── 02-substance-and-accident/
-│   │   ├── prompt.txt
-│   │   └── substance.mp4
-│   └── ...
-├── epistemology/
+│   │   ├── prompt.txt               ← describes this style (used as description)
+│   │   ├── grok-video-abc.mp4       ← many videos per style
+│   │   └── grok-video-def.mp4
 │   └── ...
 └── ...
 ```
-
-When using `--dir`, the CLI:
-1. Scans for `.mp4` files inside category/prompt subdirectories
-2. Uses the subdirectory name as `category`
-3. Derives `title` from the prompt subdirectory name
-4. Reads `prompt.txt` from the same directory as `description`
-5. Generates tags from category + title words
 
 ### Required Environment Variables
 
@@ -112,34 +121,23 @@ When using `--dir`, the CLI:
 
 ## Video-to-Section Matching
 
-The `SUGGEST_VIDEO_MATCHES` prompt pairs videos to sections. With categories, matching improves:
+The `SUGGEST_VIDEO_MATCHES` prompt pairs sections to styles. With categories, matching can be improved:
 
 1. **Pre-filter by relevance:** Use book `topics`, `era`, `region`, `school` to select relevant video categories
-2. **Category-aware prompt:** Include category grouping in the video list so the AI understands thematic structure
-3. **Fallback:** `getRandomVideo()` in `src/lib/video.ts` deterministically picks a video by section ID hash
-
-## File Size & Format Guidelines
-
-- **Format:** MP4 (H.264, no audio)
-- **Resolution:** 1920×1080 or 1280×720
-- **Duration:** 10-30 seconds (loops via `<video loop>`)
-- **Target size:** Under 10MB per video (~600MB total for 60 videos)
-- **Compression:** CRF 23-28
-
-```bash
-ffmpeg -i raw.mp4 -c:v libx264 -crf 26 -preset slow \
-  -vf "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2" \
-  -an -movflags +faststart -t 20 output.mp4
-```
+2. **Category-aware prompt:** Include category and style info in the video list so the AI understands thematic structure
+3. **Output format:** The AI should return style references (e.g. `metaphysics/ground-of-being`), not specific video IDs
+4. **Fallback:** `getRandomVideo()` in `src/lib/video.ts` deterministically picks a video by section ID hash
 
 ## Implementation Status
 
-- [x] Schema updated — `storageId` optional, `category` field, `by_category` index
-- [x] Convex mutations — `createFromUrl` for CLI, `create` for admin UI, `listByCategory`
-- [x] CLI tool — `cli/upload-video.ts` with single-file and bulk-upload modes
+- [x] Schema — `style` field on videos, `videoStyle` on sections, `by_style` index
+- [x] Convex mutations — `createFromUrl`, `listByStyle`, `listByCategory`
+- [x] Reading query — style-based video selection with deterministic random pick
+- [x] CLI tool — `cli/upload-video.ts` with style derivation, bulk upload, manifest tracking
 - [x] Package.json — `pnpm upload-video` script
-- [x] Directory structure — 60 prompt folders with `prompt.txt` in each
+- [x] Directory structure — 60 style folders with `prompt.txt` in each
 - [x] Gitignore — `/videos/` excluded from repo
+- [x] Context doc — `ai-docs/upload-video-context.md`
 - [ ] Vercel Blob setup — Create Blob store in Vercel Dashboard, get token
-- [ ] Video matching enhancement — Update `SUGGEST_VIDEO_MATCHES` prompt with category info
-- [ ] Admin UI — Update `/admin/videos` to show category grouping
+- [ ] Video matching prompt — Update `SUGGEST_VIDEO_MATCHES` to output styles instead of video IDs
+- [ ] Admin UI — Update `/admin/videos` to show category/style grouping

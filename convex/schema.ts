@@ -80,8 +80,8 @@ export default defineSchema({
     description: v.optional(v.string()),
     markdownContent: v.string(),
     order: v.number(),
-    videoId: v.optional(v.id("videos")),
-    aiSuggestedVideoId: v.optional(v.id("videos")),
+    videoStyle: v.optional(v.string()), // e.g. "metaphysics/ground-of-being"
+    aiSuggestedVideoStyle: v.optional(v.string()),
   }).index("by_chapter_order", ["chapterId", "order"]),
 
   definitions: defineTable({
@@ -124,15 +124,17 @@ export default defineSchema({
 
   videos: defineTable({
     title: v.string(),
-    storageId: v.optional(v.id("_storage")), // Convex storage (admin UI uploads)
-    url: v.string(), // Canonical serving URL (Vercel Blob or Convex storage)
+    style: v.string(), // e.g. "ground-of-being" — groups videos by visual theme
+    storageId: v.optional(v.id("_storage")),
+    url: v.string(),
     tags: v.array(v.string()),
-    category: v.string(), // Philosophical theme category
-    description: v.optional(v.string()),
+    category: v.string(), // e.g. "metaphysics"
+    description: v.optional(v.string()), // The prompt text that generated this style
     durationSeconds: v.optional(v.number()),
     uploadedBy: v.string(),
   })
     .index("by_category", ["category"])
+    .index("by_style", ["category", "style"])
     .searchIndex("search_videos", {
       searchField: "description",
       filterFields: ["category"],
