@@ -37,20 +37,29 @@ export class MockAIProvider implements AIProvider {
   ): Promise<TermIdentification[]> {
     // Find words that start with uppercase (naive term identification)
     const terms: TermIdentification[] = [];
-    const seen = new Set<string>();
+    const termMap = new Map<string, TermIdentification>();
     for (const section of sections) {
       const words =
         section.markdownContent.match(/\b[A-Z][a-z]{3,}\b/g) || [];
       for (const word of words) {
         const slug = word.toLowerCase();
-        if (!seen.has(slug)) {
-          seen.add(slug);
-          terms.push({
-            term: word,
-            slug,
+        const existing = termMap.get(slug);
+        if (existing) {
+          existing.occurrences.push({
             sectionKey: section.sectionKey,
             surroundingContext: section.markdownContent.slice(0, 200),
           });
+        } else {
+          const term: TermIdentification = {
+            term: word,
+            slug,
+            occurrences: [{
+              sectionKey: section.sectionKey,
+              surroundingContext: section.markdownContent.slice(0, 200),
+            }],
+          };
+          termMap.set(slug, term);
+          terms.push(term);
         }
       }
     }
@@ -72,13 +81,11 @@ export class MockAIProvider implements AIProvider {
       description: `Definition of ${t.term}.`,
       bookDescription: null,
       type: "text" as const,
-      occurrences: [
-        {
-          sectionKey: t.sectionKey,
-          inContext: `${t.term} appears in this context.`,
-          anchorId: `def-${t.slug}`,
-        },
-      ],
+      occurrences: t.occurrences.map((occ, i) => ({
+        sectionKey: occ.sectionKey,
+        inContext: `${t.term} appears in this context.`,
+        anchorId: i === 0 ? `def-${t.slug}` : `def-${t.slug}-${i + 1}`,
+      })),
     }));
   }
 

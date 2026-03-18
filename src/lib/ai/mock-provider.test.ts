@@ -52,7 +52,7 @@ describe("identifyTerms", () => {
     expect(termNames).not.toContain("The");
   });
 
-  test("deduplicates terms across sections", async () => {
+  test("collects all occurrences across sections into one term", async () => {
     const sections = await provider.splitIntoSections(
       "Eudaimonia is important.\n\nEudaimonia appears again here.",
     );
@@ -61,6 +61,9 @@ describe("identifyTerms", () => {
 
     const eudaimoniaTerms = terms.filter((t) => t.term === "Eudaimonia");
     expect(eudaimoniaTerms).toHaveLength(1);
+    expect(eudaimoniaTerms[0].occurrences).toHaveLength(2);
+    expect(eudaimoniaTerms[0].occurrences[0].sectionKey).toBe(sections[0].sectionKey);
+    expect(eudaimoniaTerms[0].occurrences[1].sectionKey).toBe(sections[1].sectionKey);
   });
 });
 
@@ -84,6 +87,20 @@ describe("generateDefinitions", () => {
     expect(eudDef!.occurrences[0].inContext).toBe(
       "Eudaimonia appears in this context.",
     );
+  });
+
+  test("generates multiple occurrences with incrementing anchor IDs", async () => {
+    const sections = await provider.splitIntoSections(
+      "Eudaimonia is the highest good.\n\nEudaimonia appears again here.",
+    );
+    const terms = await provider.identifyTerms(sections);
+    const definitions = await provider.generateDefinitions(terms, sections, "Test Author");
+
+    const eudDef = definitions.find((d) => d.term === "Eudaimonia");
+    expect(eudDef).toBeDefined();
+    expect(eudDef!.occurrences).toHaveLength(2);
+    expect(eudDef!.occurrences[0].anchorId).toBe("def-eudaimonia");
+    expect(eudDef!.occurrences[1].anchorId).toBe("def-eudaimonia-2");
   });
 });
 

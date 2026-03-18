@@ -124,6 +124,39 @@ export const searchDefinitions = query({
   },
 });
 
+// Look up multiple global definitions by slug in one call
+export const batchGetGlobalDefinitions = query({
+  args: { slugs: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const results: Array<{
+      term: string;
+      slug: string;
+      description: string;
+      sepUrl?: string;
+    } | null> = [];
+
+    for (const slug of args.slugs) {
+      const candidates = await ctx.db
+        .query("definitions")
+        .withIndex("by_slug", (q) => q.eq("slug", slug))
+        .collect();
+      const globalDef = candidates.find((d) => d.bookId === undefined);
+      if (!globalDef) {
+        results.push(null);
+      } else {
+        results.push({
+          term: globalDef.term,
+          slug: globalDef.slug,
+          description: globalDef.description,
+          sepUrl: globalDef.sepUrl,
+        });
+      }
+    }
+
+    return results;
+  },
+});
+
 // Get overall definition statistics
 export const getStats = query({
   args: {},

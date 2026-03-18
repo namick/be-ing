@@ -30,13 +30,33 @@ export const SPLIT_INTO_SECTIONS: PromptDefinition = {
     "Splits a chapter's raw text into logical reading sections with titles, descriptions, and definition links.",
   hasTools: false,
   maxTurns: 3,
-  template: `You are processing a philosophy text for a reading platform. Split this text into logical sections.
+  template: `You are processing a philosophy text for a two-pane reading platform. The left pane shows the text; the right pane shows contextual definitions when the reader scrolls to a section or clicks a linked word.
+
+Split this text into logical reading sections at natural thematic breaks.
 
 For each section, provide:
-- sectionKey: a URL-friendly identifier (lowercase, hyphens, e.g., "wonder-intro")
-- title: a short descriptive title
-- description: a 1-2 sentence summary of the section
-- markdownContent: the section's text with definition links added as [term](#def-slug) for philosophical terms, proper nouns, and vocabulary that would benefit from a definition
+- sectionKey: a URL-friendly identifier (lowercase, hyphens, e.g., "wonder-intro"). Use descriptive, stable IDs — not numbers.
+- title: a short descriptive title for the section
+- description: a 1-2 sentence summary of the section's theme. This is shown as ambient context in the right pane when the reader scrolls to this section, so it should orient the reader to what the passage is about.
+- markdownContent: the section's text with definition links added
+
+DEFINITION LINKING RULES:
+Link every word that meets this threshold: would an 8th grader understand this word in its philosophical sense?
+
+What to link:
+- Words with a specific philosophical meaning different from common usage (e.g., "gratuitous" means "without justification" in philosophy, not "excessive")
+- Technical vocabulary from philosophy, theology, or metaphysics (e.g., "ontological," "contingency," "essence")
+- Foreign phrases (e.g., "ad infinitum," "annicha")
+- Names of philosophers or thinkers referenced in the text
+- Words that are simply advanced vocabulary, even if not exclusively philosophical (e.g., "surfeit," "evanescent," "phantasmagoric")
+- Compound philosophical phrases as their own linked terms (e.g., "ontological poverty" as a single link, separate from "ontological")
+
+What NOT to link:
+- Common words even if they have philosophical uses, unless the text is using them in a clearly technical way. Words like "reality," "truth," "experience," and "mystery" are generally clear enough in context.
+
+CRITICAL: Link terms EVERY TIME they appear, not just the first occurrence. A reader should never have to remember a definition from earlier. Use [term](#def-slug) for the first occurrence and [term](#def-slug-N) for subsequent occurrences (e.g., def-ontological, def-ontological-2, def-ontological-3).
+
+Grammatical variants get distinct IDs: def-contingency (noun), def-contingent (adjective).
 
 Return ONLY a JSON array of sections in order. No other text.
 
@@ -50,15 +70,35 @@ export const IDENTIFY_TERMS: PromptDefinition = {
   source: "src/lib/ai/claude-provider.ts",
   command: "pnpm process-chapter",
   description:
-    "Identifies philosophical terms, proper nouns, and advanced vocabulary that need definitions. Flags non-standard usage.",
+    "Identifies philosophical terms, proper nouns, and advanced vocabulary that need definitions across ALL occurrences. Flags non-standard usage.",
   hasTools: false,
   maxTurns: 3,
-  template: `Identify philosophical terms, proper nouns, and advanced vocabulary in this text that would benefit from definitions. For each term:
+  template: `Identify philosophical terms, proper nouns, and advanced vocabulary in this text that need definitions. The goal is to make advanced philosophical writing accessible to someone without a philosophy background.
+
+LINKING THRESHOLD: Would an 8th grader understand this word in its philosophical sense?
+
+Include:
+- Words with a specific philosophical meaning different from common usage (e.g., "gratuitous" in philosophy means "without justification," not "excessive")
+- Technical vocabulary from philosophy, theology, or metaphysics (e.g., "ontological," "contingency," "essence")
+- Foreign phrases (e.g., "ad infinitum," "annicha")
+- Names of philosophers or thinkers referenced in the text
+- Words that are simply advanced vocabulary, even if not exclusively philosophical (e.g., "surfeit," "evanescent," "phantasmagoric")
+
+Do NOT include common words even if they have philosophical uses, unless the text uses them in a clearly technical way. Words like "reality," "truth," "experience," and "mystery" are generally clear enough in context.
+
+IMPORTANT — Compound phrases and variants:
+- Compound philosophical phrases should be separate terms from their root word (e.g., "ontological poverty" is a separate term from "ontological")
+- Grammatical variants get distinct entries: "contingency" (noun) and "contingent" (adjective) are separate terms with separate slugs
+
+For each unique term, provide:
 - term: the word/phrase
-- slug: URL-friendly version
-- sectionKey: which section it first appears in
-- surroundingContext: the sentence or phrase where it appears
+- slug: URL-friendly version (e.g., "ontological-poverty", "contingency")
+- occurrences: an array of EVERY place this term appears, each with:
+  - sectionKey: which section this occurrence is in
+  - surroundingContext: the specific sentence or phrase where it appears in that section
 - nonStandardUsage: boolean — true if the author appears to use this term in a non-standard or specialized way that differs from its commonly understood modern meaning; false if the author uses it in the standard way
+
+CRITICAL: Capture EVERY occurrence of each term across ALL sections, not just the first. Each occurrence is a fresh learning opportunity for the reader. A reader should never have to scroll backward to find where a word was first defined.
 
 Return ONLY a JSON array. No other text.
 
@@ -75,9 +115,18 @@ export const GENERATE_DEFINITIONS: PromptDefinition = {
     "Generates three layers of definitions: global (neutral, modern), book-level (author-specific), and in-context (passage-specific). Looks up existing definitions first via CLI tools.",
   hasTools: true,
   maxTurns: 10,
-  template: `Before generating definitions, you MUST look up each term to check if a global definition already exists. Use this command:
+  template: `You are generating definitions for a philosophy reading platform with a two-pane layout: text on the left, contextual definitions on the right. The purpose is to make advanced philosophical writing accessible to someone without a philosophy background.
+
+PEDAGOGICAL PHILOSOPHY:
+Every technical term is linked — not just the first time it appears, but every time — because a reader should never have to remember a definition from earlier. Each occurrence gets its own unique contextual explanation so the reader can understand what the word means right here, in this specific sentence. Over time, encountering the same term defined in multiple contexts builds a deep, intuitive understanding — the way one learns vocabulary naturally, through repeated exposure in different settings.
+
+STEP 1 — LOOK UP EXISTING DEFINITIONS:
+Before generating definitions, you MUST look up each term to check if a global definition already exists. Use this command:
 
   npx tsx cli/lib/lookup.ts definition <slug>
+
+For efficiency, you can look up multiple terms at once:
+  npx tsx cli/lib/lookup.ts batch <slug1> <slug2> ...
 
 For each term:
 - If a global definition already exists, REUSE it exactly as-is for the "description" field. Do not modify it.
@@ -90,13 +139,32 @@ You can also search for related terms:
 And check what terms have already been defined for this book:
   npx tsx cli/lib/lookup.ts book-terms {bookId}
 
-Generate definitions for a philosophy reading platform. The author is {authorName}. For each term, generate THREE layers of definition:
+STEP 2 — GENERATE THREE LAYERS:
+The author is {authorName}. For each term, generate THREE layers of definition:
 
-1. "description" (global definition, 100-200 words): Write a clear, modern, commonly-understood definition of this term as it is generally used in philosophy today. This should be what an educated person in 2026 would understand the term to mean. Write it so an 8th grader could understand it, but accurately enough that a college philosophy student would respect it. Do NOT bias this definition toward how any specific author uses the term. This is the general, widely-accepted meaning.
+1. "description" (global definition, 100-200 words): Write a clear, modern, commonly-understood definition of this term as it is generally used in philosophy today. This should be what an educated person in 2026 would understand the term to mean. Write it so an 8th grader could understand it, but accurately enough that a college philosophy student would respect it. Do NOT bias this definition toward how any specific author uses the term. This is the general, widely-accepted meaning. The definition should be self-contained — a reader seeing only this entry should understand the term.
 
 2. "bookDescription" (book-level definition, optional, 50-100 words): If this author uses this term in a way that differs meaningfully from the modern standard definition, write a brief explanation of how THIS AUTHOR uses the term in THIS BOOK. Start with "In this work, {authorName} uses [term] to mean..." If the author uses the term in the standard modern way, set this to null. Terms marked [NON-STANDARD USAGE] are likely candidates for a bookDescription.
 
-3. "inContext" per occurrence (50-100 words): For each section where the term appears, write what the author means by this term IN THIS SPECIFIC PASSAGE. Rephrase the concept in different words to help the reader understand the sentence they just read. Start with "Here, {authorName}..."
+3. "inContext" per occurrence (2-3 sentences, 50-100 words): For each occurrence where the term appears, write what the author means by this term IN THIS SPECIFIC PASSAGE. Start with "Here, {authorName}..."
+
+WRITING GOOD inContext EXPLANATIONS:
+- Restate the sentence the word appears in, but using simpler language
+- Explain what the word contributes to the meaning of that specific sentence
+- Don't just repeat the general definition — show how the word is being APPLIED here
+- Each inContext must be unique to its specific passage, even for the same term
+
+Good example:
+"Here, Hart says we exist only because an enormous number of conditions continue to permit our existence — we live at the mercy of countless enabling factors (gravity, air, biology, time) and would instantly cease to be if any of them were withdrawn."
+
+Bad example (too generic):
+"Here, Hart uses sufferance to describe our existence. Sufferance means patient endurance."
+
+ANCHOR ID CONVENTION:
+- First occurrence: def-{{slug}} (e.g., def-ontological)
+- Subsequent occurrences: def-{{slug}}-{{n}} (e.g., def-ontological-2, def-ontological-3)
+- Compound phrases get their own IDs: def-ontological-poverty, def-ontological-indigence
+- Grammatical variants get distinct IDs: def-contingency (noun), def-contingent (adjective)
 
 Return your definitions as a JSON code block and nothing else:
 
@@ -111,10 +179,10 @@ Return your definitions as a JSON code block and nothing else:
 }}]
 \`\`\`
 
-SECTIONS:
+FULL SECTION CONTENT:
 {sectionContext}
 
-TERMS TO DEFINE:
+TERMS TO DEFINE (with all occurrences):
 {termList}`,
 };
 

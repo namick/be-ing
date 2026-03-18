@@ -8,9 +8,15 @@ export type SectionSplit = {
 export type TermIdentification = {
   term: string;
   slug: string;
-  sectionKey: string;
-  surroundingContext: string;
+  occurrences: Array<{
+    sectionKey: string;
+    surroundingContext: string;
+  }>;
   nonStandardUsage?: boolean;
+  /** @deprecated Use occurrences instead. Kept for backward compatibility with old data. */
+  sectionKey?: string;
+  /** @deprecated Use occurrences instead. Kept for backward compatibility with old data. */
+  surroundingContext?: string;
 };
 
 export type DefinitionDraft = {
