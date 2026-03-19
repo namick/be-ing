@@ -17,7 +17,7 @@ export function SideContent({
   return (
     <div
       key={`${activeId}-${view}`}
-      className={`max-w-md w-full animate-fade-in flex flex-col items-center text-center ${dark ? "text-white" : ""}`}
+      className={`max-w-md w-full animate-fade-in flex flex-col items-center text-center ${dark ? "text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]" : ""}`}
     >
       {item.type === "image" && item.src && (
         <img

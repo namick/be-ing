@@ -10,8 +10,7 @@ describe("ClaudeAIProvider", () => {
   test("implements all AIProvider methods", () => {
     const provider = new ClaudeAIProvider();
     expect(typeof provider.splitIntoSections).toBe("function");
-    expect(typeof provider.identifyTerms).toBe("function");
-    expect(typeof provider.generateDefinitions).toBe("function");
+    expect(typeof provider.annotateAndDefine).toBe("function");
     expect(typeof provider.suggestVideoMatches).toBe("function");
   });
 
@@ -23,7 +22,6 @@ describe("ClaudeAIProvider", () => {
           sectionKey: "intro",
           title: "Introduction",
           description: "An introduction",
-          markdownContent: "Some content",
         },
       ],
       [],

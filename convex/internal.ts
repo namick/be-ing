@@ -20,17 +20,21 @@ export const getChapterRawText = internalQuery({
 });
 
 /**
- * Internal query to get all videos for the AI matching step.
+ * Internal query to get deduplicated video styles for the AI matching step.
  */
 export const getVideoLibrary = internalQuery({
   args: {},
   handler: async (ctx) => {
     const videos = await ctx.db.query("videos").collect();
-    return videos.map((v) => ({
-      id: v._id,
-      title: v.title,
-      tags: v.tags,
-      description: v.description,
-    }));
+    const seen = new Set<string>();
+    const styles: Array<{ style: string; category: string; description?: string }> = [];
+    for (const v of videos) {
+      const key = `${v.category}/${v.style}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        styles.push({ style: v.style, category: v.category, description: v.description });
+      }
+    }
+    return styles;
   },
 });

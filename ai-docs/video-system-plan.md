@@ -132,12 +132,15 @@ The `SUGGEST_VIDEO_MATCHES` prompt pairs sections to styles. With categories, ma
 
 - [x] Schema — `style` field on videos, `videoStyle` on sections, `by_style` index
 - [x] Convex mutations — `createFromUrl`, `listByStyle`, `listByCategory`
-- [x] Reading query — style-based video selection with deterministic random pick
+- [x] Reading query — style-based video selection with deterministic random pick + random fallback
 - [x] CLI tool — `cli/upload-video.ts` with style derivation, bulk upload, manifest tracking
 - [x] Package.json — `pnpm upload-video` script
 - [x] Directory structure — 60 style folders with `prompt.txt` in each
 - [x] Gitignore — `/videos/` excluded from repo
 - [x] Context doc — `ai-docs/upload-video-context.md`
-- [ ] Vercel Blob setup — Create Blob store in Vercel Dashboard, get token
-- [ ] Video matching prompt — Update `SUGGEST_VIDEO_MATCHES` to output styles instead of video IDs
+- [x] Vercel Blob setup — Public store created, `BLOB_READ_WRITE_TOKEN` in `.env.local`
+- [x] Video matching prompt — `SUGGEST_VIDEO_MATCHES` outputs `videoStyle` (category/style format)
+- [x] Pipeline wiring — Both CLI and Convex action save `videoStyle` to sections
+- [x] Standalone matching — `pnpm process-chapter <id> --videos-only` to match videos on existing sections
+- [x] Random fallback — Sections without a `videoStyle` get a random video via deterministic hash
 - [ ] Admin UI — Update `/admin/videos` to show category/style grouping

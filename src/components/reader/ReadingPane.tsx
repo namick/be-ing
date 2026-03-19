@@ -57,7 +57,6 @@ export function ReadingPane({
   useEffect(() => {
     setActiveId(null);
     setActiveSectionId(sections[0]?.id ?? null);
-    sectionRefsMap.current.clear();
     setSectionRatios(new Map());
     scrollContainerRef.current?.scrollTo({ top: 0 });
   }, [sections]);
@@ -128,8 +127,8 @@ export function ReadingPane({
       }, 150);
     };
 
-    // Compute initial ratios
-    computeRatios();
+    // Compute initial ratios after child refs have registered
+    requestAnimationFrame(computeRatios);
 
     container.addEventListener("scroll", handleScroll, { passive: true });
     return () => {

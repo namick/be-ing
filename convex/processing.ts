@@ -34,8 +34,7 @@ export const updateJobStatus = internalMutation({
     status: v.union(
       v.literal("pending"),
       v.literal("splitting"),
-      v.literal("identifying_terms"),
-      v.literal("generating_definitions"),
+      v.literal("annotating"),
       v.literal("matching_videos"),
       v.literal("completed"),
       v.literal("failed"),
@@ -142,6 +141,133 @@ async function findOrCreateBookDefinition(
 }
 
 /**
+ * Save sections from the split step (raw text slices, no annotations yet).
+ * Returns a map of sectionKey -> sectionId for use in the annotation step.
+ */
+export const saveSectionsFromSplit = mutation({
+  args: {
+    chapterId: v.id("chapters"),
+    sections: v.array(
+      v.object({
+        sectionKey: v.string(),
+        title: v.string(),
+        description: v.string(),
+        markdownContent: v.string(),
+        order: v.number(),
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const sectionKeyToId: Record<string, string> = {};
+    for (const s of args.sections) {
+      const sectionId = await ctx.db.insert("sections", {
+        chapterId: args.chapterId,
+        sectionKey: s.sectionKey,
+        title: s.title,
+        description: s.description,
+        markdownContent: s.markdownContent,
+        order: s.order,
+      });
+      sectionKeyToId[s.sectionKey] = sectionId;
+    }
+    return sectionKeyToId;
+  },
+});
+
+/**
+ * Save annotation results: update section markdownContent with definition links,
+ * and create/reuse definitions + occurrences.
+ */
+export const saveAnnotationResults = mutation({
+  args: {
+    chapterId: v.id("chapters"),
+    bookId: v.id("books"),
+    sectionKeyToId: v.record(v.string(), v.string()),
+    annotatedSections: v.array(
+      v.object({
+        sectionKey: v.string(),
+        markdownContent: v.string(),
+      }),
+    ),
+    definitions: v.array(
+      v.object({
+        term: v.string(),
+        slug: v.string(),
+        description: v.string(),
+        type: v.union(v.literal("text"), v.literal("image")),
+        bookDescription: v.optional(v.string()),
+        occurrences: v.array(
+          v.object({
+            sectionKey: v.string(),
+            inContext: v.string(),
+            anchorId: v.string(),
+          }),
+        ),
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const book = await ctx.db.get(args.bookId);
+    const isPublic = book?.visibility === "public";
+
+    // Update section markdownContent with annotated text
+    for (const as of args.annotatedSections) {
+      const sectionId = args.sectionKeyToId[as.sectionKey] as Id<"sections"> | undefined;
+      if (sectionId) {
+        await ctx.db.patch(sectionId, { markdownContent: as.markdownContent });
+      }
+    }
+
+    // Find or create definitions and their occurrences
+    for (const def of args.definitions) {
+      const definitionId = await findOrCreateDefinition(
+        ctx,
+        def,
+        isPublic ? undefined : args.bookId,
+      );
+
+      if (def.bookDescription) {
+        await findOrCreateBookDefinition(
+          ctx,
+          definitionId,
+          args.bookId,
+          def.bookDescription,
+        );
+      }
+
+      for (const occ of def.occurrences) {
+        const sectionId = args.sectionKeyToId[occ.sectionKey] as Id<"sections"> | undefined;
+        if (sectionId) {
+          await ctx.db.insert("definitionOccurrences", {
+            definitionId,
+            sectionId,
+            inContext: occ.inContext,
+            anchorId: occ.anchorId,
+          });
+        }
+      }
+    }
+  },
+});
+
+/**
+ * Finalize processing: mark chapter as review and job as completed.
+ */
+export const finalizeProcessing = mutation({
+  args: {
+    chapterId: v.id("chapters"),
+    jobId: v.id("processingJobs"),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.chapterId, { status: "review" });
+    await ctx.db.patch(args.jobId, {
+      status: "completed",
+      completedAt: Date.now(),
+    });
+  },
+});
+
+/**
  * Internal mutation to save processing results from the aiProcess action.
  */
 export const saveProcessingResultsInternal = internalMutation({
@@ -154,6 +280,7 @@ export const saveProcessingResultsInternal = internalMutation({
         title: v.string(),
         description: v.string(),
         markdownContent: v.string(),
+        videoStyle: v.optional(v.string()),
       }),
     ),
     definitions: v.array(
@@ -192,6 +319,7 @@ export const saveProcessingResultsInternal = internalMutation({
         description: s.description,
         markdownContent: s.markdownContent,
         order: i,
+        ...(s.videoStyle ? { videoStyle: s.videoStyle, aiSuggestedVideoStyle: s.videoStyle } : {}),
       });
       sectionKeyToId.set(s.sectionKey, sectionId);
       sectionIds.push(sectionId);
@@ -263,6 +391,7 @@ export const saveProcessingResults = mutation({
         title: v.string(),
         description: v.string(),
         markdownContent: v.string(),
+        videoStyle: v.optional(v.string()),
       }),
     ),
     definitions: v.array(
@@ -301,6 +430,7 @@ export const saveProcessingResults = mutation({
         description: s.description,
         markdownContent: s.markdownContent,
         order: i,
+        ...(s.videoStyle ? { videoStyle: s.videoStyle, aiSuggestedVideoStyle: s.videoStyle } : {}),
       });
       sectionKeyToId.set(s.sectionKey, sectionId);
       sectionIds.push(sectionId);

@@ -27,163 +27,227 @@ export const SPLIT_INTO_SECTIONS: PromptDefinition = {
   source: "src/lib/ai/claude-provider.ts",
   command: "pnpm process-chapter",
   description:
-    "Splits a chapter's raw text into logical reading sections with titles, descriptions, and definition links.",
+    "Identifies section boundaries in a chapter's raw text. Returns lightweight boundary markers (titles, descriptions, start markers) — NOT the text itself.",
   hasTools: false,
   maxTurns: 3,
-  template: `You are processing a philosophy text for a two-pane reading platform. The left pane shows the text; the right pane shows contextual definitions when the reader scrolls to a section or clicks a linked word.
+  template: `You are processing a philosophy text for a two-pane reading platform. The left pane shows the text; the right pane shows contextual definitions when the reader scrolls to a section.
 
-Split this text into logical reading sections at natural thematic breaks.
+Split this text into logical reading sections at natural thematic breaks. Each section should be a bite-sized reading unit of roughly 150-300 words (one screen of text).
+
+BOOK CONTEXT:
+- Title: "{bookTitle}"
+- Author: {author}
+- Structure type: {structureType}
+
+SECTION SIZE GUIDELINES:
+- Target ~150-300 words per section (one comfortable screen of reading)
+- For aphoristic works (Nietzsche): group 2-5 related aphorisms thematically
+- For dialogues (Plato): split at natural conversation breaks
+- For continuous prose: split at argument transitions or paragraph breaks
+- A chapter with 3,000 words should yield roughly 10-20 sections
 
 For each section, provide:
-- sectionKey: a URL-friendly identifier (lowercase, hyphens, e.g., "wonder-intro"). Use descriptive, stable IDs — not numbers.
+- sectionKey: a URL-friendly identifier (lowercase, hyphens, e.g., "will-to-truth"). Use descriptive, stable IDs — not numbers.
 - title: a short descriptive title for the section
 - description: a 1-2 sentence summary of the section's theme. This is shown as ambient context in the right pane when the reader scrolls to this section, so it should orient the reader to what the passage is about.
-- markdownContent: the section's text with definition links added
+- startMarker: the first 10-20 words of the section, copied EXACTLY from the text (enough to be a unique match). This is used by code to find where the section starts in the raw text.
 
-DEFINITION LINKING RULES:
-Link every word that meets this threshold: would an 8th grader understand this word in its philosophical sense?
+IMPORTANT: Do NOT return the section text. Only return the boundary metadata above. The code will split the text at the startMarker positions.
 
-What to link:
-- Words with a specific philosophical meaning different from common usage (e.g., "gratuitous" means "without justification" in philosophy, not "excessive")
-- Technical vocabulary from philosophy, theology, or metaphysics (e.g., "ontological," "contingency," "essence")
-- Foreign phrases (e.g., "ad infinitum," "annicha")
-- Names of philosophers or thinkers referenced in the text
-- Words that are simply advanced vocabulary, even if not exclusively philosophical (e.g., "surfeit," "evanescent," "phantasmagoric")
-- Compound philosophical phrases as their own linked terms (e.g., "ontological poverty" as a single link, separate from "ontological")
+IMPORTANT: The startMarker for the FIRST section must match the very beginning of the text. Copy the opening words exactly.
 
-What NOT to link:
-- Common words even if they have philosophical uses, unless the text is using them in a clearly technical way. Words like "reality," "truth," "experience," and "mystery" are generally clear enough in context.
-
-CRITICAL: Link terms EVERY TIME they appear, not just the first occurrence. A reader should never have to remember a definition from earlier. Use [term](#def-slug) for the first occurrence and [term](#def-slug-N) for subsequent occurrences (e.g., def-ontological, def-ontological-2, def-ontological-3).
-
-Grammatical variants get distinct IDs: def-contingency (noun), def-contingent (adjective).
+IMPORTANT: Each startMarker must be unique within the chapter. If the first 10 words aren't unique, include more words until the marker is unique.
 
 Return ONLY a JSON array of sections in order. No other text.
+
+\`\`\`json
+[
+  {{
+    "sectionKey": "will-to-truth",
+    "title": "The Will to Truth",
+    "description": "Nietzsche questions why we value truth over untruth...",
+    "startMarker": "1. The Will to Truth, which is to tempt us"
+  }}
+]
+\`\`\`
 
 TEXT:
 {rawText}`,
 };
 
+// ---------------------------------------------------------------------------
+// Annotation Pipeline — 3-step session-cached approach
+//
+// These three prompts run within a single resumed session. The section text
+// is sent only in step 1; steps 2 and 3 reference it from session cache.
+// This dramatically reduces token usage and latency on calls 2 and 3.
+// ---------------------------------------------------------------------------
+
 export const IDENTIFY_TERMS: PromptDefinition = {
   id: "identify-terms",
-  name: "Identify Terms",
+  name: "Identify Terms (Step 1/3)",
   source: "src/lib/ai/claude-provider.ts",
   command: "pnpm process-chapter",
   description:
-    "Identifies philosophical terms, proper nouns, and advanced vocabulary that need definitions across ALL occurrences. Flags non-standard usage.",
+    "Identifies philosophical terms and vocabulary in section text. First step of the 3-call annotation pipeline — establishes section text in session cache.",
   hasTools: false,
-  maxTurns: 3,
-  template: `Identify philosophical terms, proper nouns, and advanced vocabulary in this text that need definitions. The goal is to make advanced philosophical writing accessible to someone without a philosophy background.
+  maxTurns: 1,
+  template: `Analyze these philosophical text sections. Sections marked TARGET should be analyzed; CONTEXT sections are for understanding only.
+
+TARGET SECTIONS: {targetSectionKeys}
+
+SECTIONS:
+{sectionContent}
+
+Find philosophical terms, proper nouns, and advanced vocabulary in the TARGET sections that need definitions for a general reader.
 
 LINKING THRESHOLD: Would an 8th grader understand this word in its philosophical sense?
 
 Include:
-- Words with a specific philosophical meaning different from common usage (e.g., "gratuitous" in philosophy means "without justification," not "excessive")
-- Technical vocabulary from philosophy, theology, or metaphysics (e.g., "ontological," "contingency," "essence")
-- Foreign phrases (e.g., "ad infinitum," "annicha")
+- Words with a specific philosophical meaning different from common usage (e.g., "gratuitous" means "without justification" in philosophy)
+- Technical vocabulary from philosophy, theology, or metaphysics
+- Foreign phrases (e.g., "ad infinitum")
 - Names of philosophers or thinkers referenced in the text
-- Words that are simply advanced vocabulary, even if not exclusively philosophical (e.g., "surfeit," "evanescent," "phantasmagoric")
+- Advanced vocabulary even if not exclusively philosophical (e.g., "surfeit," "evanescent")
+- Compound philosophical phrases as separate terms (e.g., "ontological poverty" separate from "ontological")
 
-Do NOT include common words even if they have philosophical uses, unless the text uses them in a clearly technical way. Words like "reality," "truth," "experience," and "mystery" are generally clear enough in context.
+Do NOT include common words unless used in a clearly technical way.
+Grammatical variants get distinct entries: "contingency" (noun) and "contingent" (adjective) are separate.
 
-IMPORTANT — Compound phrases and variants:
-- Compound philosophical phrases should be separate terms from their root word (e.g., "ontological poverty" is a separate term from "ontological")
-- Grammatical variants get distinct entries: "contingency" (noun) and "contingent" (adjective) are separate terms with separate slugs
-
-For each unique term, provide:
-- term: the word/phrase
-- slug: URL-friendly version (e.g., "ontological-poverty", "contingency")
-- occurrences: an array of EVERY place this term appears, each with:
-  - sectionKey: which section this occurrence is in
-  - surroundingContext: the specific sentence or phrase where it appears in that section
-- nonStandardUsage: boolean — true if the author appears to use this term in a non-standard or specialized way that differs from its commonly understood modern meaning; false if the author uses it in the standard way
-
-CRITICAL: Capture EVERY occurrence of each term across ALL sections, not just the first. Each occurrence is a fresh learning opportunity for the reader. A reader should never have to scroll backward to find where a word was first defined.
-
-Return ONLY a JSON array. No other text.
-
-TEXT:
-{allContent}`,
+Return JSON:
+{{
+  "terms": [
+    {{
+      "term": "contingency",
+      "slug": "contingency",
+      "occurrences": [{{ "sectionKey": "section-key", "surroundingContext": "the sentence containing it" }}],
+      "nonStandardUsage": false
+    }}
+  ]
+}}`,
 };
 
-export const GENERATE_DEFINITIONS: PromptDefinition = {
-  id: "generate-definitions",
-  name: "Generate Definitions (3-Layer)",
+export const GENERATE_IN_CONTEXT: PromptDefinition = {
+  id: "generate-in-context",
+  name: "Generate In-Context Definition (Step 2/N)",
   source: "src/lib/ai/claude-provider.ts",
   command: "pnpm process-chapter",
   description:
-    "Generates three layers of definitions: global (neutral, modern), book-level (author-specific), and in-context (passage-specific). Looks up existing definitions first via CLI tools.",
-  hasTools: true,
-  maxTurns: 10,
-  template: `You are generating definitions for a philosophy reading platform with a two-pane layout: text on the left, contextual definitions on the right. The purpose is to make advanced philosophical writing accessible to someone without a philosophy background.
+    "Generates a single in-context definition for one term occurrence. Runs in the same session — section text is cached. Called once per term occurrence.",
+  hasTools: false,
+  maxTurns: 1,
+  template: `What does "{term}" mean in this specific passage: "{surroundingContext}"
 
-PEDAGOGICAL PHILOSOPHY:
-Every technical term is linked — not just the first time it appears, but every time — because a reader should never have to remember a definition from earlier. Each occurrence gets its own unique contextual explanation so the reader can understand what the word means right here, in this specific sentence. Over time, encountering the same term defined in multiple contexts builds a deep, intuitive understanding — the way one learns vocabulary naturally, through repeated exposure in different settings.
-
-STEP 1 — LOOK UP EXISTING DEFINITIONS:
-Before generating definitions, you MUST look up each term to check if a global definition already exists. Use this command:
-
-  npx tsx cli/lib/lookup.ts definition <slug>
-
-For efficiency, you can look up multiple terms at once:
-  npx tsx cli/lib/lookup.ts batch <slug1> <slug2> ...
-
-For each term:
-- If a global definition already exists, REUSE it exactly as-is for the "description" field. Do not modify it.
-- If no global definition exists, generate a new one following the guidelines below.
-- Always generate a new "bookDescription" (if the author's usage differs from standard) and new "inContext" per occurrence regardless.
-
-You can also search for related terms:
-  npx tsx cli/lib/lookup.ts search <query>
-
-And check what terms have already been defined for this book:
-  npx tsx cli/lib/lookup.ts book-terms {bookId}
-
-STEP 2 — GENERATE THREE LAYERS:
-The author is {authorName}. For each term, generate THREE layers of definition:
-
-1. "description" (global definition, 100-200 words): Write a clear, modern, commonly-understood definition of this term as it is generally used in philosophy today. This should be what an educated person in 2026 would understand the term to mean. Write it so an 8th grader could understand it, but accurately enough that a college philosophy student would respect it. Do NOT bias this definition toward how any specific author uses the term. This is the general, widely-accepted meaning. The definition should be self-contained — a reader seeing only this entry should understand the term.
-
-2. "bookDescription" (book-level definition, optional, 50-100 words): If this author uses this term in a way that differs meaningfully from the modern standard definition, write a brief explanation of how THIS AUTHOR uses the term in THIS BOOK. Start with "In this work, {authorName} uses [term] to mean..." If the author uses the term in the standard modern way, set this to null. Terms marked [NON-STANDARD USAGE] are likely candidates for a bookDescription.
-
-3. "inContext" per occurrence (2-3 sentences, 50-100 words): For each occurrence where the term appears, write what the author means by this term IN THIS SPECIFIC PASSAGE. Start with "Here, {authorName}..."
-
-WRITING GOOD inContext EXPLANATIONS:
-- Restate the sentence the word appears in, but using simpler language
+Write 2-3 sentences (50-100 words) explaining what {authorShortName} means by this term RIGHT HERE.
+- Start with "Here, {authorShortName}..."
+- Restate the sentence using simpler language
 - Explain what the word contributes to the meaning of that specific sentence
-- Don't just repeat the general definition — show how the word is being APPLIED here
-- Each inContext must be unique to its specific passage, even for the same term
 
-Good example:
-"Here, Hart says we exist only because an enormous number of conditions continue to permit our existence — we live at the mercy of countless enabling factors (gravity, air, biology, time) and would instantly cease to be if any of them were withdrawn."
+Return ONLY the in-context text, no JSON, no quotes.`,
+};
 
-Bad example (too generic):
-"Here, Hart uses sufferance to describe our existence. Sufferance means patient endurance."
+export const ANNOTATE_SECTIONS: PromptDefinition = {
+  id: "annotate-sections",
+  name: "Annotate Section Text (Step 3/3)",
+  source: "src/lib/ai/claude-provider.ts",
+  command: "pnpm process-chapter",
+  description:
+    "Adds definition links to section text. Runs in same session — terms, definitions, and text are all cached.",
+  hasTools: false,
+  maxTurns: 1,
+  template: `Now annotate the TARGET section text by adding [term](#anchor-id) markdown links at every occurrence of the terms you identified and defined.
 
-ANCHOR ID CONVENTION:
-- First occurrence: def-{{slug}} (e.g., def-ontological)
-- Subsequent occurrences: def-{{slug}}-{{n}} (e.g., def-ontological-2, def-ontological-3)
-- Compound phrases get their own IDs: def-ontological-poverty, def-ontological-indigence
-- Grammatical variants get distinct IDs: def-contingency (noun), def-contingent (adjective)
+TARGET SECTIONS TO ANNOTATE: {targetSectionKeys}
 
-Return your definitions as a JSON code block and nothing else:
+CRITICAL RULES:
+- Link terms EVERY TIME they appear, not just the first occurrence
+- Use the exact anchorId from the definitions you generated (def-slug, def-slug-2, etc.)
+- Preserve all original text exactly — only add the markdown link syntax around terms
+- A reader should never have to scroll back to remember a definition
 
-\`\`\`json
-[{{
-  "term": "string",
-  "slug": "string",
-  "description": "global definition...",
-  "bookDescription": "In this work, {authorName} uses..." or null,
-  "type": "text",
-  "occurrences": [{{ "sectionKey": "string", "inContext": "Here, {authorName}...", "anchorId": "def-{{slug}}" or "def-{{slug}}-{{n}}" for repeats }}]
-}}]
-\`\`\`
+Return JSON:
+{{
+  "annotatedSections": [
+    {{
+      "sectionKey": "section-key",
+      "markdownContent": "The full section text with [term](#def-slug) links added..."
+    }}
+  ]
+}}`,
+};
 
-FULL SECTION CONTENT:
-{sectionContext}
+// ---------------------------------------------------------------------------
+// Definition Generation (pnpm generate-definitions, pnpm generate-book-definitions)
+// ---------------------------------------------------------------------------
 
-TERMS TO DEFINE (with all occurrences):
-{termList}`,
+export const GENERATE_GLOBAL_DEFINITION: PromptDefinition = {
+  id: "generate-global-definition",
+  name: "Generate Global Definition",
+  source: "cli/generate-definitions.ts",
+  command: "pnpm generate-definitions",
+  description:
+    "Generates a neutral, accessible global definition for a philosophical term. Should be understood by an 8th grader but respected by college students.",
+  hasTools: false,
+  maxTurns: 1,
+  template: `Define the philosophical term "{term}" for a reading platform.
+
+REQUIREMENTS:
+- 2-4 sentences (75-150 words)
+- Accessible to an 8th grader but accurate enough for college students
+- Neutral and modern — do NOT bias toward any specific philosopher or tradition
+- Start with what the term means in its most common philosophical usage
+- If the term has multiple important senses, briefly note the main ones
+- For proper nouns (philosophers, schools), give identity + significance
+- For foreign phrases, include the literal translation
+
+Return ONLY the definition text. No JSON, no quotes, no labels.`,
+};
+
+export const ASSESS_BOOK_DEFINITION: PromptDefinition = {
+  id: "assess-book-definition",
+  name: "Assess Book-Level Definition Need",
+  source: "cli/generate-book-definitions.ts",
+  command: "pnpm generate-book-definitions",
+  description:
+    "Assesses whether a term needs a book-level definition based on how the author uses it vs. the global standard meaning. Only generates one if usage differs significantly.",
+  hasTools: false,
+  maxTurns: 1,
+  template: `You are assessing whether the term "{term}" needs a book-level definition for "{bookTitle}" by {authorShortName}.
+
+GLOBAL DEFINITION (the modern standard meaning):
+{globalDescription}
+
+HOW {authorShortName} USES IT IN THIS BOOK (sample in-context definitions):
+{sampleContexts}
+
+A book-level definition is ONLY needed when the author uses the term in a way that is SIGNIFICANTLY different from the modern standard philosophical understanding. This means:
+- The author gives the term a specialized or idiosyncratic meaning
+- The author's historical usage differs meaningfully from how the term is understood today
+- The term has a technical sense in this author's system that isn't captured by the global definition
+
+A book-level definition is NOT needed when:
+- The author uses the term in its standard philosophical sense
+- The difference is merely one of emphasis or rhetorical style
+- The in-context definitions adequately explain the usage without a book-level override
+
+If a book-level definition IS needed, return JSON:
+{{"needed": true, "description": "<2-3 sentences explaining how {authorShortName} specifically uses this term in this book, and how it differs from the standard meaning>"}}
+
+If NOT needed, return JSON:
+{{"needed": false, "reason": "<brief explanation of why the standard definition suffices>"}}`,
+};
+
+// Legacy combined prompt — kept for reference and admin UI display
+export const ANNOTATE_AND_DEFINE: PromptDefinition = {
+  id: "annotate-and-define",
+  name: "Annotate & Define (Legacy Combined)",
+  source: "src/lib/ai/claude-provider.ts",
+  command: "pnpm process-chapter",
+  description:
+    "Legacy single-call version. Now replaced by the 3-step pipeline (IDENTIFY_TERMS → GENERATE_DEFINITIONS → ANNOTATE_SECTIONS) which uses session caching.",
+  hasTools: false,
+  maxTurns: 3,
+  template: "(see IDENTIFY_TERMS, GENERATE_DEFINITIONS, ANNOTATE_SECTIONS)",
 };
 
 export const SUGGEST_VIDEO_MATCHES: PromptDefinition = {
@@ -192,19 +256,21 @@ export const SUGGEST_VIDEO_MATCHES: PromptDefinition = {
   source: "src/lib/ai/claude-provider.ts",
   command: "pnpm process-chapter",
   description:
-    "Matches ambient background videos to text sections based on thematic relevance and mood.",
+    "Matches ambient background video styles to text sections based on thematic relevance and mood.",
   hasTools: false,
   maxTurns: 3,
-  template: `Match ambient background videos to philosophical text sections based on thematic relevance and mood.
+  template: `Match ambient background video styles to philosophical text sections. Each style represents a visual mood for the reading background.
 
 SECTIONS:
 {sectionList}
 
-AVAILABLE VIDEOS:
-{videoList}
+AVAILABLE VIDEO STYLES (grouped by category):
+{videoStyleList}
 
-For each section, suggest the best matching video. Return ONLY a JSON array:
-[{{ sectionKey: string, videoId: string, confidence: number (0-1), reasoning: string }}]
+For each section, suggest the best matching video style. Consider the philosophical theme, mood, and imagery that would complement the text.
+
+Return ONLY a JSON array:
+[{{ "sectionKey": "section-key", "videoStyle": "category/style", "confidence": 0.85, "reasoning": "brief explanation" }}]
 
 No other text.`,
 };
@@ -258,31 +324,39 @@ export const RESTRUCTURE_CHAPTERS: PromptDefinition = {
   source: "cli/lib/structure-detector.ts",
   command: "pnpm import-book",
   description:
-    "Re-splits a text into logical divisions when the automated parser's chapter detection was wrong or found nothing.",
+    "Identifies chapter/division boundaries in a text when the parser's splits are wrong. Returns boundary markers — NOT the text itself.",
   hasTools: false,
   maxTurns: 3,
   template: `You are restructuring a philosophical text into logical divisions. The work has been classified as having a "{structureType}" structure.
 
-Your task: read the full text below and identify every logical division point. Return the complete text split into ordered chapters/sections.
+Your task: read the full text below and identify every logical division point. Return ONLY the boundary markers — do NOT return the text itself. The code will split the text at the boundaries you identify.
 
 Rules:
-- Preserve ALL of the original text — do not summarize or truncate.
-- Each division should have a descriptive title.
 - For "books" structure: look for "BOOK I", "BOOK II", etc.
 - For "meditations": look for numbered meditations or reflections.
 - For "letters": look for salutations, letter numbers, or addressees.
 - For "dialogues": look for named dialogues or dramatic scene changes.
-- For "aphorisms": group related aphorisms into thematic sections.
+- For "aphorisms": group related aphorisms into thematic chapters/parts.
 - For "propositions": group by proposition numbers or parts.
 - For "chapters": look for chapter headings, numbers, or Roman numerals.
 - For "continuous": split at major thematic transitions (aim for 3-10 divisions).
 
-Return ONLY a JSON array of objects:
+For each division, provide:
+- title: a descriptive title for the division
+- startMarker: the first 10-20 words of the division, copied EXACTLY from the text (enough to uniquely identify where it starts)
+
+IMPORTANT: The startMarker for the FIRST division must match the very beginning of the text.
+IMPORTANT: Each startMarker must be unique. Include enough words to be unambiguous.
+IMPORTANT: Do NOT return the division text. Only return the boundary metadata.
+
+Return ONLY a JSON array of objects in order:
+
+\`\`\`json
 [
-  {{ "title": "...", "content": "...", "order": 1 }},
-  {{ "title": "...", "content": "...", "order": 2 }},
-  ...
+  {{ "title": "Preface", "startMarker": "SUPPOSING that Truth is a woman" }},
+  {{ "title": "Chapter I: Prejudices of Philosophers", "startMarker": "CHAPTER I. PREJUDICES OF PHILOSOPHERS" }}
 ]
+\`\`\`
 
 No other text.
 
@@ -387,7 +461,10 @@ export const ALL_PROMPTS: PromptDefinition[] = [
   GENERATE_BOOK_METADATA,
   SPLIT_INTO_SECTIONS,
   IDENTIFY_TERMS,
-  GENERATE_DEFINITIONS,
+  GENERATE_IN_CONTEXT,
+  ANNOTATE_SECTIONS,
+  GENERATE_GLOBAL_DEFINITION,
+  ASSESS_BOOK_DEFINITION,
   SUGGEST_VIDEO_MATCHES,
   REVIEW_BOOK,
 ];
