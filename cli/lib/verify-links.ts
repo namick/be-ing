@@ -1,4 +1,4 @@
-import type { SectionSplit, DefinitionDraft } from "../../src/lib/ai/types";
+import type { DefinitionDraft } from "../../src/lib/ai/types";
 
 export type VerificationResult = {
   /** Links in markdown that have no matching definition occurrence (anchor ID not found) */
@@ -31,7 +31,7 @@ const DEF_LINK_REGEX = /\[([^\]]+)\]\(#(def-[a-z0-9-]+)\)/g;
  * has a corresponding definition occurrence, and vice versa.
  */
 export function verifyLinks(
-  sections: Pick<SectionSplit, "sectionKey" | "markdownContent">[],
+  sections: Array<{ sectionKey: string; markdownContent: string }>,
   definitions: Pick<DefinitionDraft, "term" | "slug" | "occurrences">[],
 ): VerificationResult {
   // Collect all definition links found in the markdown

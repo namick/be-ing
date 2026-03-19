@@ -40,6 +40,9 @@ yarn-error.log*
 # local video files for upload
 /videos/
 
+# downloaded books for local import testing
+/books/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

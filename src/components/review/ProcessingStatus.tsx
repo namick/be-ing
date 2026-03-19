@@ -3,8 +3,7 @@
 const STEPS = [
   { key: "pending", label: "Pending" },
   { key: "splitting", label: "Splitting" },
-  { key: "identifying_terms", label: "Identifying Terms" },
-  { key: "generating_definitions", label: "Generating Definitions" },
+  { key: "annotating", label: "Annotating & Defining" },
   { key: "matching_videos", label: "Matching Videos" },
   { key: "completed", label: "Complete" },
 ] as const;
@@ -12,8 +11,7 @@ const STEPS = [
 type JobStatus =
   | "pending"
   | "splitting"
-  | "identifying_terms"
-  | "generating_definitions"
+  | "annotating"
   | "matching_videos"
   | "completed"
   | "failed";

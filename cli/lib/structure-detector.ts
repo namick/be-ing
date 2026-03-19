@@ -6,6 +6,7 @@ import {
   GENERATE_BOOK_METADATA,
   interpolate,
 } from "../../src/lib/ai/prompts";
+import { indexOfNormalized } from "./split-text";
 
 const CLAUDE_CODE_PATH = process.env.CLAUDE_CODE_PATH || "claude";
 const MODEL = process.env.CLAUDE_MODEL || "sonnet";
@@ -114,7 +115,38 @@ export async function restructureChapters(
   });
 
   const response = await runQuery(prompt);
-  return extractJsonArray(response) as RestructuredChapter[];
+  const boundaries = extractJsonArray(response) as Array<{
+    title: string;
+    startMarker: string;
+  }>;
+
+  if (boundaries.length === 0) return [];
+
+  // Split text at boundary markers with whitespace-normalized matching
+  const validBoundaries: Array<{ title: string; startMarker: string }> = [];
+  const validPositions: number[] = [];
+  let searchFrom = 0;
+
+  for (const boundary of boundaries) {
+    const pos = indexOfNormalized(fullText, boundary.startMarker, searchFrom);
+    if (pos === -1) {
+      console.warn(`  Warning: startMarker not found for "${boundary.title}": "${boundary.startMarker.slice(0, 50)}..."`);
+      continue;
+    }
+    validBoundaries.push(boundary);
+    validPositions.push(pos);
+    searchFrom = pos + 1;
+  }
+
+  return validBoundaries.map((boundary, i) => {
+    const start = validPositions[i];
+    const end = i < validPositions.length - 1 ? validPositions[i + 1] : fullText.length;
+    return {
+      title: boundary.title,
+      content: fullText.slice(start, end).trim(),
+      order: i + 1,
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------
