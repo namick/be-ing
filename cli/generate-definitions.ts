@@ -25,7 +25,7 @@ if (!CONVEX_URL) {
 
 const client = new ConvexHttpClient(CONVEX_URL);
 const CLAUDE_CODE_PATH = process.env.CLAUDE_CODE_PATH || "claude";
-const MODEL = process.env.CLAUDE_MODEL || "sonnet";
+const MODEL = process.env.CLAUDE_MODEL || "opus";
 const QUERY_TIMEOUT_MS = 2 * 60 * 1000;
 
 const SYSTEM_PROMPT =

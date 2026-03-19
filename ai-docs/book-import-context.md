@@ -89,7 +89,7 @@ pnpm process-chapter j978g85s99bpxq6h98ctjshb2x832ch6
 
 1. **Split** — AI identifies section boundaries; code splits the text at those markers
 2. **Identify terms** — Sends section text, identifies philosophical terms and vocabulary. Establishes session cache.
-3. **Generate in-context definitions** — One call per term occurrence (~5-7s each). Generates 2-3 sentences explaining what the author means by this term in this specific passage. Session-cached.
+3. **Generate in-context definitions** — One call per term occurrence (~3-5s each). Generates a concise explanation (25-60 words) of what the author means by this term in this specific passage. Session-cached.
 4. **Annotate text** — Adds `[term](#def-slug)` markdown links to section text. Session-cached.
 5. **Video matches** — Suggests ambient video styles for sections (if video library exists)
 
@@ -227,8 +227,8 @@ pnpm review-book <book2-id>
 - **`--file` mode hangs.** The interactive prompts conflict with piped stdin. Use `expect` (see above).
 
 ### Processing takes too long
-- **Model choice.** Default is `sonnet`. Use `CLAUDE_MODEL=haiku` for fastest processing, `opus` for highest quality.
-- **Check timing.** Each step logs elapsed time. Typical per-chapter: ~20-30 min with `sonnet` (mostly in-context definitions at ~5-7s each).
+- **Model choice.** Default is `opus` (best quality, best term selection). Use `CLAUDE_MODEL=sonnet` for faster processing, `haiku` for fastest (but lower quality — may hallucinate or over-define common words).
+- **Check timing.** Each step logs elapsed time. Typical per-chapter: ~10 min with `opus` (mostly in-context definitions at ~3-5s each).
 
 ### Annotate step returns 0 sections
 The annotate call sometimes returns valid-looking JSON that doesn't parse into the expected `annotatedSections` array. This affects ~2 of 6 windows. The pipeline continues — affected sections keep their unannotated text.
@@ -238,6 +238,24 @@ The annotate call sometimes returns valid-looking JSON that doesn't parse into t
 - **Processing order matters for definitions.** The first book to use a term creates the global definition stub. Process chapters sequentially, not in parallel.
 - **Frontmatter/backmatter chapters** (table of contents, foreword, Gutenberg license, etc.) are imported but tagged — they don't need processing.
 - **The `--` before flags** is required by pnpm to pass arguments to the script (e.g., `pnpm import-book -- --id 3296`).
-- **Model selection:** Default is `sonnet` (fast, good quality). Set `CLAUDE_MODEL=opus` for highest quality, or `haiku` for fastest.
+- **Model selection:** Default is `opus` (best quality and term selection). Set `CLAUDE_MODEL=sonnet` for faster processing, or `haiku` for fastest (lower quality).
 - **After all books are processed**, run `pnpm lookup stats` to see totals.
 - **Global definitions are generated separately** from chapter processing. This keeps chapter processing fast and allows batch generation across all books at once.
+
+### pnpm test-definitions \<path-to-text-file\>
+
+Test definition quality on a raw text file without touching the database. Runs the full pipeline (split → identify → in-context → annotate → global definitions) and writes results to markdown files in the same directory.
+
+```bash
+# Test with default model (opus)
+pnpm test-definitions books/test/being-hart-3-1.md
+
+# Test with a specific model
+CLAUDE_MODEL=sonnet pnpm test-definitions books/test/being-hart-3-1.md
+```
+
+**Output files** (named by model):
+- `output-definitions-{model}.md` — all definitions in readable format (global + in-context)
+- `output-sections-{model}.md` — annotated section text with links
+
+Each file includes a header with model, timestamp, total time, and counts for easy comparison.

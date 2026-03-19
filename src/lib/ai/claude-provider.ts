@@ -19,7 +19,7 @@ import {
 } from "./prompts";
 
 const CLAUDE_CODE_PATH = process.env.CLAUDE_CODE_PATH || "claude";
-const MODEL = process.env.CLAUDE_MODEL || "sonnet";
+const MODEL = process.env.CLAUDE_MODEL || "opus";
 const QUERY_TIMEOUT_MS = 5 * 60 * 1000;
 
 const ANNOTATION_SYSTEM_PROMPT =
@@ -262,11 +262,30 @@ export class ClaudeAIProvider implements AIProvider {
     });
 
     const annotateResult = extractJsonObject(annotateText);
-    const annotatedSections = (annotateResult.annotatedSections || []) as Array<{
+    let annotatedSections = (annotateResult.annotatedSections || []) as Array<{
       sectionKey: string;
       markdownContent: string;
     }>;
-    console.log(`    Step 3: Annotated ${annotatedSections.length} sections`);
+
+    // Fallback: if extractJsonObject missed the annotatedSections,
+    // try extracting a top-level array (model sometimes omits the wrapper object)
+    if (annotatedSections.length === 0) {
+      const arrayFallback = extractJsonArray(annotateText) as Array<{
+        sectionKey?: string;
+        markdownContent?: string;
+      }>;
+      if (arrayFallback.length > 0 && arrayFallback[0]?.sectionKey) {
+        annotatedSections = arrayFallback as Array<{ sectionKey: string; markdownContent: string }>;
+        console.log(`    Step 3: Used array fallback — found ${annotatedSections.length} sections`);
+      }
+    }
+
+    if (annotatedSections.length === 0) {
+      console.warn(`    Step 3: WARNING — annotate returned ${annotateText.length} chars but parsed to 0 sections`);
+      console.warn(`    Raw response (first 500 chars): ${annotateText.slice(0, 500)}`);
+    } else {
+      console.log(`    Step 3: Annotated ${annotatedSections.length} sections`);
+    }
 
     return { terms, definitions, annotatedSections };
   }

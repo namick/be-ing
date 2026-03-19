@@ -12,7 +12,7 @@ export function extractJsonArray(text: string): unknown[] {
   const fenceMatch = text.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
   if (fenceMatch) {
     try {
-      const parsed = JSON.parse(fenceMatch[1].trim());
+      const parsed = parseJsonRobust(fenceMatch[1].trim());
       if (Array.isArray(parsed)) return parsed;
     } catch {}
   }
@@ -27,7 +27,7 @@ export function extractJsonArray(text: string): unknown[] {
     const span = end - i + 1;
     if (span <= bestSpan) continue;
     try {
-      const parsed = JSON.parse(text.slice(i, end + 1));
+      const parsed = parseJsonRobust(text.slice(i, end + 1));
       if (Array.isArray(parsed)) {
         best = parsed;
         bestSpan = span;
@@ -35,6 +35,65 @@ export function extractJsonArray(text: string): unknown[] {
     } catch {}
   }
   return best;
+}
+
+/**
+ * Repair JSON that has literal newlines/tabs inside string values.
+ * LLMs often produce JSON with unescaped newlines in strings, e.g.:
+ *   {"text": "first paragraph
+ *   second paragraph"}
+ * This is invalid JSON. We fix it by replacing literal control characters
+ * inside JSON strings with their escape sequences.
+ */
+function repairJsonStrings(text: string): string {
+  let result = "";
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+
+    if (escaped) {
+      result += c;
+      escaped = false;
+      continue;
+    }
+
+    if (c === "\\" && inString) {
+      result += c;
+      escaped = true;
+      continue;
+    }
+
+    if (c === '"') {
+      inString = !inString;
+      result += c;
+      continue;
+    }
+
+    if (inString) {
+      // Replace literal control characters with their JSON escape sequences
+      if (c === "\n") { result += "\\n"; continue; }
+      if (c === "\r") { result += "\\r"; continue; }
+      if (c === "\t") { result += "\\t"; continue; }
+    }
+
+    result += c;
+  }
+  return result;
+}
+
+/**
+ * Try to parse a JSON string, repairing literal newlines in strings if needed.
+ */
+function parseJsonRobust(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Try repairing literal newlines inside strings
+    const repaired = repairJsonStrings(text);
+    return JSON.parse(repaired);
+  }
 }
 
 /**
@@ -50,7 +109,7 @@ export function extractJsonObject(text: string): Record<string, unknown> {
   const fenceMatch = text.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
   if (fenceMatch) {
     try {
-      const parsed = JSON.parse(fenceMatch[1].trim());
+      const parsed = parseJsonRobust(fenceMatch[1].trim());
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         return parsed as Record<string, unknown>;
       }
@@ -67,7 +126,7 @@ export function extractJsonObject(text: string): Record<string, unknown> {
     const span = end - i + 1;
     if (span <= bestSpan) continue;
     try {
-      const parsed = JSON.parse(text.slice(i, end + 1));
+      const parsed = parseJsonRobust(text.slice(i, end + 1));
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         best = parsed as Record<string, unknown>;
         bestSpan = span;
