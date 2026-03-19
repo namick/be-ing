@@ -106,6 +106,30 @@ export const update = mutation({
   },
 });
 
+export const publishBook = mutation({
+  args: { bookId: v.id("books") },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const book = await ctx.db.get(args.bookId);
+    if (!book) throw new Error("Book not found");
+
+    const chapters = await ctx.db
+      .query("chapters")
+      .withIndex("by_book_order", (q) => q.eq("bookId", args.bookId))
+      .collect();
+
+    // Approve all chapters in "review" status
+    for (const chapter of chapters) {
+      if (chapter.status === "review") {
+        await ctx.db.patch(chapter._id, { status: "published" });
+      }
+    }
+
+    await ctx.db.patch(args.bookId, { status: "published" });
+    return args.bookId;
+  },
+});
+
 export const remove = mutation({
   args: { bookId: v.id("books") },
   handler: async (ctx, args) => {

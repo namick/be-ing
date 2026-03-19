@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../../convex/_generated/api";
+import type { Id } from "../../../../../convex/_generated/dataModel";
+import { useState } from "react";
 
 const statusColors: Record<string, string> = {
   draft: "bg-stone-100 text-stone-600",
@@ -13,6 +15,17 @@ const statusColors: Record<string, string> = {
 
 export default function AdminBooksPage() {
   const books = useQuery(api.books.listAll);
+  const publishBook = useMutation(api.books.publishBook);
+  const [publishingId, setPublishingId] = useState<Id<"books"> | null>(null);
+
+  async function handlePublish(bookId: Id<"books">) {
+    setPublishingId(bookId);
+    try {
+      await publishBook({ bookId });
+    } finally {
+      setPublishingId(null);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -56,6 +69,9 @@ export default function AdminBooksPage() {
                 <th className="px-4 py-3 font-medium text-stone-600">
                   Status
                 </th>
+                <th className="px-4 py-3 font-medium text-stone-600">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
@@ -87,6 +103,17 @@ export default function AdminBooksPage() {
                     >
                       {book.status}
                     </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    {book.status !== "published" && (
+                      <button
+                        onClick={() => handlePublish(book._id)}
+                        disabled={publishingId === book._id}
+                        className="rounded-md bg-green-600 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-green-500 disabled:opacity-50"
+                      >
+                        {publishingId === book._id ? "Publishing..." : "Publish"}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
