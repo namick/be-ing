@@ -113,6 +113,7 @@ Include:
 
 Do NOT include common words unless used in a clearly technical way.
 Grammatical variants get distinct entries: "contingency" (noun) and "contingent" (adjective) are separate.
+For archaic spellings (e.g., "Perswaded"), use the modern spelling for the slug but keep the original spelling as the term. Set nonStandardUsage: true.
 
 Return JSON:
 {{
@@ -138,10 +139,36 @@ export const GENERATE_IN_CONTEXT: PromptDefinition = {
   maxTurns: 1,
   template: `What does "{term}" mean in this specific passage: "{surroundingContext}"
 
-Write 2-3 sentences (50-100 words) explaining what {authorShortName} means by this term RIGHT HERE.
-- Start with "Here, {authorShortName}..."
-- Restate the sentence using simpler language
-- Explain what the word contributes to the meaning of that specific sentence
+Write a concise in-context explanation (25-60 words). Be as brief as possible while conveying the full meaning.
+- Start with "{authorShortName} ..." (e.g., "{authorShortName} says...", "{authorShortName} means...", "Here, {authorShortName}...")
+- Fragments and dashes are fine — complete sentences are NOT required
+- Explain what the word means in THIS specific sentence
+- No filler words, no over-explanation
+- If the term is an archaic spelling (e.g., "Perswaded" for "persuaded"), define the modern word naturally — do NOT comment on the spelling
+
+<good_examples>
+<example term="wonder">
+Here Hart means the profound amazement that anything exists at all — not curiosity about how things work, but shock that there is a world rather than nothing.
+</example>
+<example term="contingent">
+Hart states the principle of causality: the contingent is always contingent on something else — whatever does not contain the reason for its own existence must depend on something outside itself.
+</example>
+<example term="givenness">
+Hart says children are open to the givenness of the world — they experience reality as a pure gift, without demanding reasons for why anything is the way it is.
+</example>
+<example term="nothingness">
+Hart says God is known as the reality beyond the 'awful shadow of potential nothingness' that falls across all finite things — everything in nature could cease to exist, and God is what stands beyond that abyss.
+</example>
+</good_examples>
+
+<bad_examples reason="too long and wordy — avoid this style">
+<example term="metaphysical">
+Here, Descartes uses "Metaphysical" to describe a doubt that exists only at the most abstract, theoretical level — far removed from ordinary practical reasoning. In simpler terms, he is acknowledging that his worry about a deceiving God is not the kind of doubt that arises from everyday experience, but one that only surfaces when pushing philosophy to its most fundamental extremes. The word signals that he recognizes this doubt as unusual and technically constructed, yet still philosophically serious enough to demand a resolution.
+</example>
+<example term="omnipotency">
+Here, Descartes uses "Omnipotency" to mean God's unlimited power to create anything and everything, a power so vast it cannot be constrained by what Descartes himself has managed to prove through doubt. In simpler terms: just because I haven't yet proven other things exist doesn't mean God couldn't have made them. The word does logical work here — God's infinite creative power becomes the bridge that carries Descartes from his narrow certainty of self and God toward the reasonable conclusion that a whole world of other beings likely exists.
+</example>
+</bad_examples>
 
 Return ONLY the in-context text, no JSON, no quotes.`,
 };
@@ -192,13 +219,50 @@ export const GENERATE_GLOBAL_DEFINITION: PromptDefinition = {
   template: `Define the philosophical term "{term}" for a reading platform.
 
 REQUIREMENTS:
-- 2-4 sentences (75-150 words)
+- 1-3 sentences (30-80 words). Be as brief as possible while conveying the full meaning.
+- Fragments and dashes are fine — complete sentences are NOT required
 - Accessible to an 8th grader but accurate enough for college students
-- Neutral and modern — do NOT bias toward any specific philosopher or tradition
+- Neutral — do NOT bias toward any specific philosopher or tradition
 - Start with what the term means in its most common philosophical usage
-- If the term has multiple important senses, briefly note the main ones
-- For proper nouns (philosophers, schools), give identity + significance
+- For proper nouns, give identity + significance
 - For foreign phrases, include the literal translation
+- For archaic spellings (e.g., "Perswaded" for "persuaded"), define the modern word naturally — do NOT flag the spelling as unusual or suggest checking it
+
+<good_examples>
+<example term="Metaphysical">
+Relating to metaphysics — the branch of philosophy that investigates the fundamental nature of reality beyond what is physical. Metaphysical questions concern being, existence, causation, possibility, and necessity.
+</example>
+<example term="Contingent">
+Not necessary; could have been otherwise or might not have been at all. In metaphysics, a contingent thing depends on something else for its existence.
+</example>
+<example term="Wonder">
+In philosophy, wonder (Greek: thaumazein) is not mere curiosity about facts but a deep astonishment at the very existence of things. Both Plato and Aristotle identified it as the origin of all philosophical thinking.
+</example>
+<example term="Being">
+In philosophy, 'being' refers not to any particular thing that exists but to the sheer fact or mystery of existence itself — the underlying reality that makes it possible for anything to be real at all.
+</example>
+<example term="Cosmology">
+The study of the origin, structure, and evolution of the universe as a whole. Physical cosmology uses physics and astronomy; philosophical cosmology asks deeper questions about why there is a universe at all.
+</example>
+<example term="Intrinsic">
+Belonging to the essential nature of something; inherent rather than coming from outside. A thing's intrinsic properties are those it has in and of itself, independent of its relations to other things.
+</example>
+</good_examples>
+
+<bad_examples reason="too long and wordy — avoid this style">
+<example term="metaphysical">
+The adjective 'metaphysical' describes anything relating to metaphysics — the philosophical study of the most basic features of reality, existence, and being. Something is metaphysical when it concerns questions or entities that go beyond what can be directly observed or measured: things like the soul, God, ultimate causes, or the nature of being itself. Metaphysical claims are often contrasted with empirical claims, which can be tested through experience.
+</example>
+<example term="Perswaded">
+"Perswaded" does not appear to be a standard philosophical term. It may be an archaic or variant spelling of persuaded, which in philosophy relates to the study of rhetoric, argumentation, and belief formation — examining what legitimately changes a person's mind versus what merely manipulates them. If you meant a different term, please check the spelling and try again.
+</example>
+<example term="omnipotency">
+Omnipotency (also called omnipotence) refers to the philosophical concept of having unlimited or infinite power — the ability to do anything that is possible to do. Most commonly discussed in philosophy of religion, it is traditionally attributed to God or a supreme being as one of the divine attributes. Philosophers debate its exact limits: for example, can an omnipotent being create a stone so heavy it cannot lift it?
+</example>
+<example term="Independent perfect Being">
+An "Independent perfect Being" refers to a concept in philosophy of religion and metaphysics describing an entity that exists entirely on its own — needing nothing outside itself to exist — and possesses all possible positive qualities to their highest degree, such as unlimited knowledge, power, and goodness. This idea appears across many traditions as a way of describing what a divine or ultimate being would have to be like if such a being exists.
+</example>
+</bad_examples>
 
 Return ONLY the definition text. No JSON, no quotes, no labels.`,
 };

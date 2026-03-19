@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import { extractJsonArray } from "./parse-json-response";
+import { extractJsonArray, extractJsonObject } from "./parse-json-response";
 
 describe("extractJsonArray", () => {
   test("extracts array from mixed text", () => {
@@ -89,5 +89,56 @@ describe("extractJsonArray", () => {
     const text = '```json\n[{"a": 1}, {"a": 2}]\n```';
     const result = extractJsonArray(text);
     expect(result).toEqual([{ a: 1 }, { a: 2 }]);
+  });
+});
+
+describe("extractJsonObject", () => {
+  test("extracts annotatedSections with markdown links in content", () => {
+    const text = `\`\`\`json
+{
+  "annotatedSections": [
+    {
+      "sectionKey": "wonder-intro",
+      "markdownContent": "The beginning of all [philosophy](#def-philosophy), according to both [Plato](#def-plato) and [Aristotle](#def-aristotle), lies in the experience of [wonder](#def-wonder)."
+    }
+  ]
+}
+\`\`\``;
+    const result = extractJsonObject(text);
+    expect(result.annotatedSections).toHaveLength(1);
+  });
+
+  test("repairs JSON with literal newlines inside string values", () => {
+    // This simulates what the model returns — literal newlines in markdownContent
+    const text = `{
+  "annotatedSections": [
+    {
+      "sectionKey": "test",
+      "markdownContent": "First paragraph about [wonder](#def-wonder).
+
+Second paragraph about [being](#def-being)."
+    }
+  ]
+}`;
+    const result = extractJsonObject(text);
+    // The repair function should fix the literal newlines
+    expect(result.annotatedSections).toHaveLength(1);
+    const sections = result.annotatedSections as Array<{ sectionKey: string; markdownContent: string }>;
+    expect(sections[0].sectionKey).toBe("test");
+    expect(sections[0].markdownContent).toContain("[wonder](#def-wonder)");
+    expect(sections[0].markdownContent).toContain("[being](#def-being)");
+  });
+
+  test("handles properly escaped newlines in JSON strings", () => {
+    const text = `{
+  "annotatedSections": [
+    {
+      "sectionKey": "test",
+      "markdownContent": "First paragraph about [wonder](#def-wonder).\\nSecond paragraph about [being](#def-being)."
+    }
+  ]
+}`;
+    const result = extractJsonObject(text);
+    expect(result.annotatedSections).toHaveLength(1);
   });
 });
