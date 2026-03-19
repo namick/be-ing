@@ -16,12 +16,13 @@ export NEXT_PUBLIC_CONVEX_URL=https://greedy-crab-587.convex.cloud
 ## Pipeline Overview
 
 ```
-Import book → Process each chapter → Review the book
+Import book → Process each chapter → Generate global definitions → Review
 ```
 
 1. **Import** creates the book and chapters in Convex (status: draft)
-2. **Process** runs AI on each chapter: splits into sections, identifies terms, generates three-layer definitions
-3. **Review** checks all definitions for consistency, bias, and accessibility
+2. **Process** runs AI on each chapter: splits into sections, identifies terms, generates in-context definitions, annotates text with links. Global definitions are created as stubs (description = term name).
+3. **Generate definitions** fills in all stub global definitions with proper 2-4 sentence descriptions
+4. **Review** checks all definitions for consistency, bias, and accessibility
 
 ## Commands
 
@@ -78,33 +79,64 @@ expect -timeout 600 eof
 
 ### pnpm process-chapter \<chapterId\>
 
-Processes a single chapter with AI using the Claude Agent SDK. This is the core processing step.
+Processes a single chapter with AI using a 3-step session-cached pipeline.
 
 ```bash
 pnpm process-chapter j978g85s99bpxq6h98ctjshb2x832ch6
 ```
 
-**What it does:**
-1. Splits the chapter into bite-sized reading sections, adding definition links for every occurrence of each term (not just the first)
-2. Identifies philosophical terms, proper nouns, and advanced vocabulary across ALL sections — captures every occurrence with its surrounding context
-3. Generates three layers of definitions:
-   - **Global**: neutral, modern, accessible to an 8th grader, not biased toward any author
-   - **Book-level**: how this author uses the term (only if different from standard usage)
-   - **In-context**: what the author means in each specific passage (unique per occurrence)
-4. Looks up existing global definitions before generating new ones (reuses them). Can batch-lookup multiple terms at once for efficiency.
-5. Verifies that every `[term](#def-slug)` link in the markdown has a matching definition occurrence, and vice versa. Warns on mismatches but doesn't block.
-6. Suggests video matches if a video library exists
+**What it does (3-step pipeline per sliding window):**
 
-**Each invocation is a separate Claude session.** Process chapters sequentially — definitions created by earlier chapters are available to later ones via the lookup tools.
+1. **Split** — AI identifies section boundaries; code splits the text at those markers
+2. **Identify terms** — Sends section text, identifies philosophical terms and vocabulary. Establishes session cache.
+3. **Generate in-context definitions** — One call per term occurrence (~5-7s each). Generates 2-3 sentences explaining what the author means by this term in this specific passage. Session-cached.
+4. **Annotate text** — Adds `[term](#def-slug)` markdown links to section text. Session-cached.
+5. **Video matches** — Suggests ambient video styles for sections (if video library exists)
+
+**Sliding window:** Sections are processed in windows of 5 (3 targets + 2 context). This gives the AI surrounding context for better term identification.
+
+**Definition stubs:** Global definitions are NOT generated during chapter processing. Stub records (term + slug only, description = term name) are created. Use `pnpm generate-definitions` to fill these in afterward.
+
+**Each invocation is a separate Claude session.** Process chapters sequentially — definitions created by earlier chapters are available to later ones via lookup.
 
 #### Claude Agent SDK configuration
 
-The provider (`src/lib/ai/claude-provider.ts`) uses two query modes:
+The provider (`src/lib/ai/claude-provider.ts`) uses `runQuery` for all steps:
 
-- **`runQuery`** — `tools: []` (no tools), `maxTurns: 1`. Used for split, identify, and video match steps. Pure text generation — Claude returns JSON directly.
-- **`runQueryWithTools`** — `tools: ["Bash"]`, `maxTurns: 10`. Used for definition generation, where Claude needs to run `npx tsx cli/lib/lookup.ts` to check for existing definitions.
+- `tools: []` — no tools, pure text generation
+- `thinking: { type: 'disabled' }` — eliminates 60-100s reasoning overhead
+- `effort: 'low'` — mechanical tasks don't need deep reasoning
+- `settingSources: []` — no CLAUDE.md, hooks, or Vercel plugin loaded
+- `persistSession: true` + `resume: sessionId` — session caching for the 3-call pipeline
 
-**Critical:** The `tools: []` setting prevents Claude Code from using Read, Bash, Grep, etc. during text-only steps. Without this, Claude wastes turns on unnecessary tool calls and hits `error_max_turns`. This is different from `allowedTools` which only controls auto-approval.
+#### --videos-only flag
+
+Re-run video matching on an already-processed chapter without reprocessing:
+
+```bash
+pnpm process-chapter <chapterId> --videos-only
+```
+
+### pnpm generate-definitions
+
+Generates proper global definitions for all stub definitions in the database. Run this after processing chapters.
+
+```bash
+# See what would be generated
+pnpm generate-definitions --dry-run
+
+# Generate all stubs
+pnpm generate-definitions
+```
+
+**What it does:**
+- Queries all definitions where `description === term` (the stubs from chapter processing)
+- Generates a 2-4 sentence (75-150 word) definition for each, one at a time
+- Definitions are neutral, modern, accessible to an 8th grader, not biased toward any author
+- Idempotent — skips definitions that already have real descriptions
+- Uses `effort: 'low'` — the LLM knows philosophical terms without needing to reason
+
+**Typical speed:** ~5-8 seconds per definition.
 
 ### pnpm review-book \<bookId\>
 
@@ -118,7 +150,6 @@ pnpm review-book j579n2qeg23mv4w1srs5d256mx8321aw
 - Are global definitions correct and neutral?
 - Are they consistent across chapters?
 - Are any biased toward this specific author?
-- Should any terms have a book-level definition that don't?
 - Would an 8th grader understand them?
 
 **Output:** A structured quality report with issues, suggestions, and a 1-10 score.
@@ -159,7 +190,10 @@ pnpm process-chapter <chapter2-id>
 pnpm process-chapter <chapter3-id>
 # ... repeat for all content chapters
 
-# 3. Review
+# 3. Generate global definitions for any new stubs
+pnpm generate-definitions
+
+# 4. Review
 pnpm review-book <book-id>
 ```
 
@@ -172,13 +206,16 @@ To import and process multiple books, run them sequentially. Definitions accumul
 pnpm import-book -- --id 3296    # Augustine's Confessions
 pnpm import-book -- --id 14328   # Boethius
 pnpm import-book -- --id 21152   # Bernard of Clairvaux
-pnpm import-book -- --id 52958   # Julian of Norwich
-pnpm import-book -- --id 1653    # Imitation of Christ
-pnpm import-book -- --id 8120    # Teresa of Avila
-pnpm import-book -- --id 5657    # Brother Lawrence
 
-# Then process chapters for each book and review
+# Process all chapters for each book
 # (use chapter IDs from the import output)
+
+# Generate definitions once after all chapters are processed
+pnpm generate-definitions
+
+# Review each book
+pnpm review-book <book1-id>
+pnpm review-book <book2-id>
 ```
 
 ## Troubleshooting
@@ -189,20 +226,18 @@ pnpm import-book -- --id 5657    # Brother Lawrence
 - **Gutendex timeout.** Use the direct Gutenberg download fallback (see above).
 - **`--file` mode hangs.** The interactive prompts conflict with piped stdin. Use `expect` (see above).
 
-### Processing fails with `error_max_turns`
-The Claude Agent SDK session ran out of turns. This usually means:
-- **Tools were not restricted.** The `runQuery` function must use `tools: []` for text-only steps. Without this, Claude Code uses its default tools (Read, Bash, Grep, etc.), burning turns on unnecessary tool calls.
-- **Output too large for one turn.** Very long chapters may need the prompt adjusted or the chapter split.
-
 ### Processing takes too long
 - **Model choice.** Default is `sonnet`. Use `CLAUDE_MODEL=haiku` for fastest processing, `opus` for highest quality.
-- **Check timing.** Each step logs elapsed time. Typical per-chapter times with `sonnet`: 30-90s for split, 20-60s for identify, 60-180s for definitions.
+- **Check timing.** Each step logs elapsed time. Typical per-chapter: ~20-30 min with `sonnet` (mostly in-context definitions at ~5-7s each).
+
+### Annotate step returns 0 sections
+The annotate call sometimes returns valid-looking JSON that doesn't parse into the expected `annotatedSections` array. This affects ~2 of 6 windows. The pipeline continues — affected sections keep their unannotated text.
 
 ## Notes
 
-- **Processing order matters for definitions.** The first book to use a term creates the global definition. Process chapters sequentially, not in parallel.
+- **Processing order matters for definitions.** The first book to use a term creates the global definition stub. Process chapters sequentially, not in parallel.
 - **Frontmatter/backmatter chapters** (table of contents, foreword, Gutenberg license, etc.) are imported but tagged — they don't need processing.
 - **The `--` before flags** is required by pnpm to pass arguments to the script (e.g., `pnpm import-book -- --id 3296`).
-- **Each `process-chapter` run** takes 1-5 minutes per chapter depending on length and model.
-- **Model selection:** Default is `sonnet` (fast, good quality). Set `CLAUDE_MODEL=opus` for highest quality (1M token context), or `haiku` for fastest.
+- **Model selection:** Default is `sonnet` (fast, good quality). Set `CLAUDE_MODEL=opus` for highest quality, or `haiku` for fastest.
 - **After all books are processed**, run `pnpm lookup stats` to see totals.
+- **Global definitions are generated separately** from chapter processing. This keeps chapter processing fast and allows batch generation across all books at once.
