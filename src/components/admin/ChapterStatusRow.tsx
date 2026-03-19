@@ -23,8 +23,7 @@ function ProcessingIndicator({
   const statusLabels: Record<string, string> = {
     pending: "Starting...",
     splitting: "Splitting into sections...",
-    identifying_terms: "Identifying terms...",
-    generating_definitions: "Generating definitions...",
+    annotating: "Annotating & defining...",
     matching_videos: "Matching videos...",
     completed: "Complete",
     failed: "Failed",
@@ -142,6 +141,13 @@ export default function ChapterStatusRow({
             Read
           </Link>
         )}
+
+        <Link
+          href={`${basePath}/${bookId}/chapters/${chapter._id}/inspect`}
+          className="text-xs text-stone-400 transition-colors hover:text-stone-700"
+        >
+          Inspect
+        </Link>
       </div>
     </div>
   );

@@ -182,8 +182,7 @@ export default defineSchema({
     status: v.union(
       v.literal("pending"),
       v.literal("splitting"),
-      v.literal("identifying_terms"),
-      v.literal("generating_definitions"),
+      v.literal("annotating"),
       v.literal("matching_videos"),
       v.literal("completed"),
       v.literal("failed"),

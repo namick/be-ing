@@ -462,7 +462,10 @@ async function importBook(): Promise<void> {
   ) {
     console.log("\n--- Step 2b/4: Restructuring chapters (AI) ---");
     try {
-      const fullText = fileBuffer.toString("utf-8");
+      // Use parsed chapter text (not raw file buffer, which is binary for EPUBs)
+      const fullText = chapters.length > 0
+        ? chapters.map((ch) => ch.content).join("\n\n")
+        : fileBuffer.toString("utf-8");
       const restructured = await restructureChapters(
         fullText,
         structureAnalysis.structureType,
