@@ -27,6 +27,7 @@ import type * as review from "../review.js";
 import type * as sections from "../sections.js";
 import type * as seed from "../seed.js";
 import type * as sharedReadings from "../sharedReadings.js";
+import type * as sync from "../sync.js";
 import type * as userBooks from "../userBooks.js";
 import type * as videos from "../videos.js";
 
@@ -56,6 +57,7 @@ declare const fullApi: ApiFromModules<{
   sections: typeof sections;
   seed: typeof seed;
   sharedReadings: typeof sharedReadings;
+  sync: typeof sync;
   userBooks: typeof userBooks;
   videos: typeof videos;
 }>;

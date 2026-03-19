@@ -15,7 +15,8 @@
     "generate-definitions": "tsx cli/generate-definitions.ts",
     "generate-book-definitions": "tsx cli/generate-book-definitions.ts",
     "review-book": "tsx cli/review-book.ts",
-    "upload-video": "tsx cli/upload-video.ts"
+    "upload-video": "tsx cli/upload-video.ts",
+    "sync-to-prod": "tsx cli/sync-to-prod.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.76",
