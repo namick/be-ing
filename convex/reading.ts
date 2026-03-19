@@ -116,6 +116,24 @@ export const getChapterReading = query({
       }
     }
 
+    // Fallback: for sections with no videoStyle, pick a random video deterministically
+    const sectionsNeedingFallback = sections.filter(
+      (s) => !videoMap[s.sectionKey],
+    );
+    if (sectionsNeedingFallback.length > 0) {
+      const allVideos = await ctx.db.query("videos").collect();
+      if (allVideos.length > 0) {
+        const allUrls = allVideos.map((v) => v.url);
+        for (const section of sectionsNeedingFallback) {
+          let hash = 0;
+          for (let i = 0; i < section.sectionKey.length; i++) {
+            hash = hash * 31 + section.sectionKey.charCodeAt(i);
+          }
+          videoMap[section.sectionKey] = allUrls[Math.abs(hash) % allUrls.length];
+        }
+      }
+    }
+
     // 6. Get all chapters for this book (for chapter nav)
     const allChapters = await ctx.db
       .query("chapters")

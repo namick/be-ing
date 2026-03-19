@@ -6,8 +6,8 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
   splitIntoSections,
-  identifyTerms,
-  generateDefinitions,
+  splitTextAtBoundaries,
+  annotateAndDefine,
   suggestVideoMatches,
 } from "./aiProviders/mock";
 
@@ -49,23 +49,18 @@ export const processChapter = action({
         jobId,
         status: "splitting",
       });
-      const sections = splitIntoSections(chapterData.rawText);
+      const boundaries = splitIntoSections(chapterData.rawText);
+      const sections = splitTextAtBoundaries(chapterData.rawText, boundaries);
 
-      // Step 4: Identify terms
+      // Step 4: Annotate and define (all sections in one call for mock)
       await ctx.runMutation(internal.processing.updateJobStatus, {
         jobId,
-        status: "identifying_terms",
+        status: "annotating",
       });
-      const terms = identifyTerms(sections);
+      const allSectionKeys = sections.map((s) => s.sectionKey);
+      const annotationResult = annotateAndDefine(sections, allSectionKeys);
 
-      // Step 5: Generate definitions
-      await ctx.runMutation(internal.processing.updateJobStatus, {
-        jobId,
-        status: "generating_definitions",
-      });
-      const definitions = generateDefinitions(terms);
-
-      // Step 6: Match videos
+      // Step 5: Match videos
       await ctx.runMutation(internal.processing.updateJobStatus, {
         jobId,
         status: "matching_videos",
@@ -74,22 +69,41 @@ export const processChapter = action({
         internal.internal.getVideoLibrary,
         {},
       );
-      // Video matches are computed but not yet stored in sections
-      // (future: could update sections with suggested video IDs)
-      suggestVideoMatches(sections, videoLibrary);
+      const videoMatches = suggestVideoMatches(
+        sections.map((s) => ({ sectionKey: s.sectionKey, title: s.title, description: s.description })),
+        videoLibrary,
+      );
+      const videoStyleMap = new Map<string, string>();
+      for (const m of videoMatches) {
+        videoStyleMap.set(m.sectionKey, m.videoStyle);
+      }
 
-      // Step 7: Save all results
+      // Step 6: Save all results
       await ctx.runMutation(internal.processing.saveProcessingResultsInternal, {
         chapterId: args.chapterId,
         jobId,
         bookId: chapterData.bookId,
-        sections: sections.map((s) => ({
-          sectionKey: s.sectionKey,
-          title: s.title,
-          description: s.description,
-          markdownContent: s.markdownContent,
-        })),
-        definitions: definitions.map((d) => ({
+        sections: annotationResult.annotatedSections.length > 0
+          ? sections.map((s) => {
+              const annotated = annotationResult.annotatedSections.find(
+                (as) => as.sectionKey === s.sectionKey,
+              );
+              return {
+                sectionKey: s.sectionKey,
+                title: s.title,
+                description: s.description,
+                markdownContent: annotated?.markdownContent ?? s.content,
+                videoStyle: videoStyleMap.get(s.sectionKey),
+              };
+            })
+          : sections.map((s) => ({
+              sectionKey: s.sectionKey,
+              title: s.title,
+              description: s.description,
+              markdownContent: s.content,
+              videoStyle: videoStyleMap.get(s.sectionKey),
+            })),
+        definitions: annotationResult.definitions.map((d) => ({
           term: d.term,
           slug: d.slug,
           description: d.description,

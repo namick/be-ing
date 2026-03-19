@@ -1,3 +1,9 @@
+// Smoothstep easing: gentle acceleration and deceleration
+function smoothstep(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
 export function computeVideoOpacities(
   sectionRatios: Map<string, number>,
   videoMap: Record<string, string>
@@ -14,7 +20,8 @@ export function computeVideoOpacities(
 
   const result = new Map<string, number>();
   for (const [src, value] of accumulated) {
-    result.set(src, max === 0 ? 0 : value / max);
+    const normalized = max === 0 ? 0 : value / max;
+    result.set(src, smoothstep(normalized));
   }
 
   return result;

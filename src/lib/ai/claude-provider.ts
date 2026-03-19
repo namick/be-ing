@@ -1,176 +1,314 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type {
   AIProvider,
-  SectionSplit,
+  SectionBoundary,
+  SectionContent,
+  AnnotationResult,
   TermIdentification,
   DefinitionDraft,
   VideoMatch,
 } from "./types";
-import { extractJsonArray } from "./parse-json-response";
+import { extractJsonArray, extractJsonObject } from "./parse-json-response";
 import {
   SPLIT_INTO_SECTIONS,
   IDENTIFY_TERMS,
-  GENERATE_DEFINITIONS,
+  GENERATE_IN_CONTEXT,
+  ANNOTATE_SECTIONS,
   SUGGEST_VIDEO_MATCHES,
   interpolate,
 } from "./prompts";
 
 const CLAUDE_CODE_PATH = process.env.CLAUDE_CODE_PATH || "claude";
 const MODEL = process.env.CLAUDE_MODEL || "sonnet";
+const QUERY_TIMEOUT_MS = 5 * 60 * 1000;
+
+const ANNOTATION_SYSTEM_PROMPT =
+  "You are a philosophy text annotator for a reading platform. " +
+  "Respond with ONLY the requested format — no extra prose.";
 
 /**
- * Run a text-only query — no tools available, Claude just generates a response.
- * Use for prompts that ask for pure JSON output (split, identify, video match).
+ * Extract a short surname from a full author name.
+ * "Nietzsche, Friedrich Wilhelm" → "Nietzsche"
+ * "David Bentley Hart" → "Hart"
  */
-async function runQuery(prompt: string): Promise<string> {
-  const start = Date.now();
-  for await (const msg of query({
-    prompt,
-    options: {
-      model: MODEL,
-      maxTurns: 1,
-      tools: [],  // No tools — pure text generation
-      pathToClaudeCodeExecutable: CLAUDE_CODE_PATH,
-    },
-  })) {
-    if (msg.type === "result") {
-      const elapsed = ((Date.now() - start) / 1000).toFixed(1);
-      if (msg.subtype === "success" && msg.result) {
-        console.log(`  (query completed in ${elapsed}s)`);
-        return msg.result.trim();
-      }
-      throw new Error(`Claude query failed after ${elapsed}s: ${msg.subtype}`);
-    }
+export function shortAuthorName(fullName: string): string {
+  if (fullName.includes(",")) {
+    return fullName.split(",")[0].trim();
   }
-  throw new Error("No result from Claude query");
+  const parts = fullName.trim().split(/\s+/);
+  return parts[parts.length - 1];
 }
 
 /**
- * Run a query with Bash tool access — for steps that need to look up
- * existing definitions via CLI commands.
+ * Run a query through the Claude Agent SDK with performance-optimized options.
  */
-async function runQueryWithTools(prompt: string, maxTurns: number = 10): Promise<string> {
+async function runQuery(prompt: string, options?: {
+  label?: string;
+  resume?: string;
+  effort?: "low" | "medium" | "high";
+  systemPrompt?: string;
+  persistSession?: boolean;
+}): Promise<{ result: string; sessionId: string }> {
+  const tag = options?.label ? `[${options.label}]` : "";
   const start = Date.now();
-  for await (const msg of query({
-    prompt,
-    options: {
-      model: MODEL,
-      maxTurns,
-      tools: ["Bash"],        // Only Bash available
-      allowedTools: ["Bash"],  // Auto-approve Bash (no permission prompt)
-      pathToClaudeCodeExecutable: CLAUDE_CODE_PATH,
-    },
-  })) {
-    if (msg.type === "result") {
-      const elapsed = ((Date.now() - start) / 1000).toFixed(1);
-      if (msg.subtype === "success" && msg.result) {
-        console.log(`  (query completed in ${elapsed}s)`);
-        return msg.result.trim();
-      }
-      throw new Error(`Claude query failed after ${elapsed}s: ${msg.subtype}`);
-    }
+  const elapsed = () => ((Date.now() - start) / 1000).toFixed(1);
+
+  console.log(`  ${tag} Starting query (prompt: ${prompt.length} chars)...`);
+
+  let sessionId = "";
+
+  const queryOptions: Record<string, unknown> = {
+    model: MODEL,
+    maxTurns: 1,
+    tools: [],
+    thinking: { type: "disabled" },
+    effort: options?.effort || "low",
+    settingSources: [],
+    systemPrompt: options?.systemPrompt ?? ANNOTATION_SYSTEM_PROMPT,
+    pathToClaudeCodeExecutable: CLAUDE_CODE_PATH,
+  };
+
+  if (options?.resume) {
+    queryOptions.resume = options.resume;
   }
-  throw new Error("No result from Claude query");
+
+  if (options?.persistSession === false) {
+    queryOptions.persistSession = false;
+  }
+
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    setTimeout(() => {
+      reject(new Error(`${tag} Query timed out after ${QUERY_TIMEOUT_MS / 1000}s`));
+    }, QUERY_TIMEOUT_MS);
+  });
+
+  const queryPromise = (async () => {
+    for await (const msg of query({
+      prompt,
+      options: queryOptions,
+    })) {
+      if ("session_id" in msg && msg.session_id) {
+        sessionId = msg.session_id as string;
+      }
+
+      if (msg.type === "result") {
+        if (msg.subtype === "success" && msg.result) {
+          console.log(`  ${tag} Completed in ${elapsed()}s (result: ${msg.result.length} chars)`);
+          return { result: msg.result.trim(), sessionId };
+        }
+        throw new Error(`${tag} Query failed after ${elapsed()}s: ${msg.subtype}`);
+      } else if (msg.type === "assistant") {
+        const contentLen = typeof msg.message?.content === "string"
+          ? msg.message.content.length
+          : Array.isArray(msg.message?.content)
+            ? msg.message.content.reduce((n: number, b: any) => n + (b.text?.length || 0), 0)
+            : 0;
+        console.log(`  ${tag} [${elapsed()}s] assistant (${contentLen} chars)`);
+      } else if (msg.type === "system") {
+        console.log(`  ${tag} [${elapsed()}s] system: ${(msg as any).subtype || ""}`);
+      } else {
+        console.log(`  ${tag} [${elapsed()}s] ${msg.type}`);
+      }
+    }
+    throw new Error(`${tag} No result from Claude query after ${elapsed()}s`);
+  })();
+
+  return Promise.race([queryPromise, timeoutPromise]);
 }
 
 export class ClaudeAIProvider implements AIProvider {
-  async splitIntoSections(rawText: string): Promise<SectionSplit[]> {
-    const prompt = interpolate(SPLIT_INTO_SECTIONS.template, { rawText });
-    const text = await runQuery(prompt);
-
-    return extractJsonArray(text) as SectionSplit[];
-  }
-
-  async identifyTerms(
-    sections: SectionSplit[],
-  ): Promise<TermIdentification[]> {
-    const allContent = sections
-      .map((s) => `[${s.sectionKey}]\n${s.markdownContent}`)
-      .join("\n\n");
-
-    const prompt = interpolate(IDENTIFY_TERMS.template, { allContent });
-    const text = await runQuery(prompt);
-
-    const raw = extractJsonArray(text) as TermIdentification[];
-
-    // Normalize: if the AI returned old-format (single sectionKey), convert to occurrences array
-    return raw.map((t) => {
-      if (!t.occurrences || t.occurrences.length === 0) {
-        if (t.sectionKey && t.surroundingContext) {
-          return {
-            ...t,
-            occurrences: [{ sectionKey: t.sectionKey, surroundingContext: t.surroundingContext }],
-          };
-        }
-        return { ...t, occurrences: [] };
-      }
-      return t;
+  async splitIntoSections(rawText: string, bookContext: {
+    title: string;
+    author: string;
+    structureType?: string;
+  }): Promise<SectionBoundary[]> {
+    const prompt = interpolate(SPLIT_INTO_SECTIONS.template, {
+      rawText,
+      bookTitle: bookContext.title,
+      author: bookContext.author,
+      structureType: bookContext.structureType || "chapters",
     });
+    const { result } = await runQuery(prompt, {
+      label: "split",
+      effort: "low",
+      persistSession: false,
+    });
+
+    return extractJsonArray(result) as SectionBoundary[];
   }
 
-  async generateDefinitions(
-    terms: TermIdentification[],
-    sections: SectionSplit[],
+  /**
+   * Lightweight annotation pipeline:
+   *
+   * Call 1 (identify): Sends section text, identifies terms. ~20-40s.
+   * Calls 2..N (in-context): One per term occurrence — generates ONLY the
+   *   in-context definition (2-3 sentences). ~5-10s each. Session-cached.
+   * Final call (annotate): Adds [term](#def-slug) links. ~30-60s. Session-cached.
+   *
+   * Global and book-level definitions are NOT generated here — they're a
+   * separate batch job. This pipeline only creates stub definition records
+   * and fills in the in-context text per occurrence.
+   */
+  async annotateAndDefine(
+    sections: SectionContent[],
+    targetSectionKeys: string[],
     authorName: string,
-    bookId?: string,
-  ): Promise<DefinitionDraft[]> {
-    // Pass full section content — we use Opus with 1M token context
-    const sectionContext = sections
-      .map((s) => `[${s.sectionKey}]: ${s.markdownContent}`)
-      .join("\n\n");
-    const termList = terms
-      .map((t) => {
-        const nonStandard = t.nonStandardUsage ? " [NON-STANDARD USAGE]" : "";
-        // Support both new (occurrences array) and old (single sectionKey) formats
-        if (t.occurrences && t.occurrences.length > 0) {
-          const occLines = t.occurrences
-            .map((o) => `    - section ${o.sectionKey}: "${o.surroundingContext}"`)
-            .join("\n");
-          return `- ${t.term} (${t.slug})${nonStandard} — ${t.occurrences.length} occurrence(s):\n${occLines}`;
-        }
-        return `- ${t.term} (${t.slug}) in section ${t.sectionKey}${nonStandard}: "${t.surroundingContext}"`;
+    _bookId?: string,
+    _existingDefinitions?: Array<{
+      slug: string;
+      term: string;
+      description: string;
+    }>,
+  ): Promise<AnnotationResult> {
+    const authorShort = shortAuthorName(authorName);
+    const targetSet = new Set(targetSectionKeys);
+    const sectionContent = sections
+      .map((s) => {
+        const label = targetSet.has(s.sectionKey) ? "TARGET" : "CONTEXT";
+        return `[${s.sectionKey}] (${label}):\n${s.content}`;
       })
-      .join("\n");
+      .join("\n\n");
 
-    const prompt = interpolate(GENERATE_DEFINITIONS.template, {
-      bookId: bookId || "<bookId>",
-      authorName,
-      sectionContext,
-      termList,
+    // ---------------------------------------------------------------
+    // Call 1: Identify terms (sends section text → establishes cache)
+    // ---------------------------------------------------------------
+    const identifyPrompt = interpolate(IDENTIFY_TERMS.template, {
+      targetSectionKeys: targetSectionKeys.join(", "),
+      sectionContent,
     });
 
-    const text = await runQueryWithTools(prompt);
+    const { result: termsText, sessionId } = await runQuery(identifyPrompt, {
+      label: `identify:${targetSectionKeys[0]}`,
+      effort: "low",
+    });
 
-    return extractJsonArray(text) as DefinitionDraft[];
+    const termsResult = extractJsonObject(termsText);
+    const terms = (termsResult.terms || []) as TermIdentification[];
+    console.log(`    Step 1: Found ${terms.length} terms`);
+
+    if (terms.length === 0) {
+      return {
+        terms: [],
+        definitions: [],
+        annotatedSections: targetSectionKeys.map((key) => ({
+          sectionKey: key,
+          markdownContent: sections.find((s) => s.sectionKey === key)?.content || "",
+        })),
+      };
+    }
+
+    // ---------------------------------------------------------------
+    // Calls 2..N: Generate in-context for each occurrence (one at a time)
+    // ---------------------------------------------------------------
+    // Build anchor IDs: first occurrence = def-slug, subsequent = def-slug-2, etc.
+    const slugCounts = new Map<string, number>();
+    const definitions: DefinitionDraft[] = [];
+
+    for (const term of terms) {
+      const occurrences: Array<{ sectionKey: string; inContext: string; anchorId: string }> = [];
+
+      for (const occ of term.occurrences) {
+        // Compute anchor ID
+        const count = (slugCounts.get(term.slug) || 0) + 1;
+        slugCounts.set(term.slug, count);
+        const anchorId = count === 1 ? `def-${term.slug}` : `def-${term.slug}-${count}`;
+
+        // Generate in-context (tiny call, session-cached)
+        const inContextPrompt = interpolate(GENERATE_IN_CONTEXT.template, {
+          term: term.term,
+          surroundingContext: occ.surroundingContext.slice(0, 300),
+          authorShortName: authorShort,
+        });
+
+        const { result: inContext } = await runQuery(inContextPrompt, {
+          label: `ctx:${term.slug}`,
+          resume: sessionId,
+          effort: "low",
+        });
+
+        occurrences.push({
+          sectionKey: occ.sectionKey,
+          inContext: inContext.replace(/^["']|["']$/g, ""), // strip quotes if model wraps them
+          anchorId,
+        });
+
+        console.log(`    in-context: ${term.term} → ${anchorId} (${inContext.length} chars)`);
+      }
+
+      definitions.push({
+        term: term.term,
+        slug: term.slug,
+        description: term.term, // Placeholder — global definitions generated separately
+        type: "text",
+        occurrences,
+      });
+    }
+
+    console.log(`    Step 2: Generated ${definitions.reduce((n, d) => n + d.occurrences.length, 0)} in-context definitions`);
+
+    // ---------------------------------------------------------------
+    // Final call: Annotate text with links (session-cached)
+    // ---------------------------------------------------------------
+    const annotatePrompt = interpolate(ANNOTATE_SECTIONS.template, {
+      targetSectionKeys: targetSectionKeys.join(", "),
+    });
+
+    const { result: annotateText } = await runQuery(annotatePrompt, {
+      label: `annotate:${targetSectionKeys[0]}`,
+      resume: sessionId,
+      effort: "low",
+    });
+
+    const annotateResult = extractJsonObject(annotateText);
+    const annotatedSections = (annotateResult.annotatedSections || []) as Array<{
+      sectionKey: string;
+      markdownContent: string;
+    }>;
+    console.log(`    Step 3: Annotated ${annotatedSections.length} sections`);
+
+    return { terms, definitions, annotatedSections };
   }
 
   async suggestVideoMatches(
-    sections: SectionSplit[],
-    videoLibrary: Array<{
-      id: string;
-      title: string;
-      tags: string[];
+    sections: Array<{ sectionKey: string; title: string; description: string }>,
+    videoStyles: Array<{
+      style: string;
+      category: string;
       description?: string;
     }>,
   ): Promise<VideoMatch[]> {
-    if (videoLibrary.length === 0) return [];
+    if (videoStyles.length === 0) return [];
 
     const sectionList = sections
       .map((s) => `- ${s.sectionKey}: "${s.title}" — ${s.description}`)
       .join("\n");
-    const videoList = videoLibrary
-      .map(
-        (v) =>
-          `- ID: ${v.id}, Title: "${v.title}", Tags: [${v.tags.join(", ")}], Description: ${v.description || "N/A"}`,
-      )
-      .join("\n");
+
+    // Group styles by category for a cleaner prompt
+    const byCategory = new Map<string, Array<{ style: string; description?: string }>>();
+    for (const vs of videoStyles) {
+      const list = byCategory.get(vs.category) || [];
+      list.push({ style: vs.style, description: vs.description });
+      byCategory.set(vs.category, list);
+    }
+    const videoStyleList = Array.from(byCategory.entries())
+      .map(([cat, styles]) => {
+        const items = styles
+          .map((s) => `  - ${cat}/${s.style}${s.description ? `: ${s.description}` : ""}`)
+          .join("\n");
+        return `${cat}:\n${items}`;
+      })
+      .join("\n\n");
 
     const prompt = interpolate(SUGGEST_VIDEO_MATCHES.template, {
       sectionList,
-      videoList,
+      videoStyleList,
     });
-    const text = await runQuery(prompt);
+    const { result } = await runQuery(prompt, {
+      label: "video",
+      effort: "low",
+      persistSession: false,
+    });
 
-    return extractJsonArray(text) as VideoMatch[];
+    return extractJsonArray(result) as VideoMatch[];
   }
 }
