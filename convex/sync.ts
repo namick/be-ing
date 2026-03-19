@@ -4,6 +4,7 @@
 // Both sets of functions are deployed to both environments.
 
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { query, mutation } from "./_generated/server";
 
 // ═══════════════════════════════════════════════════════════════
@@ -210,7 +211,7 @@ export const createSyncedBook = mutation({
       visibility: args.visibility as "public" | "private",
       ownerId: args.ownerId,
       status: args.status as "draft" | "processing" | "review" | "published",
-      structureType: args.structureType as any,
+      structureType: args.structureType as "chapters" | "books" | "dialogues" | "letters" | "meditations" | "aphorisms" | "propositions" | "continuous" | undefined,
       divisionLabel: args.divisionLabel,
       sourceUrl: args.sourceUrl,
       sourceId: args.sourceId,
@@ -345,7 +346,7 @@ export const importChapter = mutation({
     });
 
     // Create sections → build sectionKey→sectionId map
-    const sectionMap = new Map<string, (typeof sections)[0] & { _id: string }>();
+    const sectionMap = new Map<string, (typeof sections)[0] & { _id: Id<"sections"> }>();
     for (const s of sections) {
       const sectionId = await ctx.db.insert("sections", {
         chapterId,
@@ -366,7 +367,7 @@ export const importChapter = mutation({
       if (!section) continue;
       await ctx.db.insert("definitionOccurrences", {
         definitionId: occ.definitionId,
-        sectionId: section._id as any,
+        sectionId: section._id,
         inContext: occ.inContext,
         anchorId: occ.anchorId,
         order: occ.order,

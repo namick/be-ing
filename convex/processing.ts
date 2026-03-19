@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, internalMutation } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { requireAdmin } from "./auth";
 
@@ -88,7 +89,7 @@ export const startProcessingInternal = internalMutation({
  * Private definitions (user books) are scoped with bookId.
  */
 async function findOrCreateDefinition(
-  ctx: { db: any },
+  ctx: MutationCtx,
   def: { term: string; slug: string; description: string; type: "text" | "image"; sepUrl?: string },
   bookId: Id<"books"> | undefined,
 ): Promise<Id<"definitions">> {
@@ -96,9 +97,9 @@ async function findOrCreateDefinition(
     // Global definition: look up existing by slug, find the one without bookId
     const candidates = await ctx.db
       .query("definitions")
-      .withIndex("by_slug", (q: any) => q.eq("slug", def.slug))
+      .withIndex("by_slug", (q) => q.eq("slug", def.slug))
       .collect();
-    const globalDef = candidates.find((d: any) => d.bookId === undefined);
+    const globalDef = candidates.find((d) => d.bookId === undefined);
     if (globalDef) {
       return globalDef._id;
     }
@@ -119,14 +120,14 @@ async function findOrCreateDefinition(
  * Book definitions capture how a specific author uses a term in a specific book.
  */
 async function findOrCreateBookDefinition(
-  ctx: { db: any },
+  ctx: MutationCtx,
   definitionId: Id<"definitions">,
   bookId: Id<"books">,
   description: string,
 ): Promise<Id<"bookDefinitions">> {
   const existing = await ctx.db
     .query("bookDefinitions")
-    .withIndex("by_definition_book", (q: any) =>
+    .withIndex("by_definition_book", (q) =>
       q.eq("definitionId", definitionId).eq("bookId", bookId),
     )
     .first();

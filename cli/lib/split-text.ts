@@ -1,13 +1,6 @@
 import type { SectionBoundary, SectionContent } from "../../src/lib/ai/types";
 
 /**
- * Collapse all whitespace runs (spaces, tabs, newlines) into a single space.
- */
-function normalizeWhitespace(s: string): string {
-  return s.replace(/\s+/g, " ");
-}
-
-/**
  * Strip everything that's not alphanumeric, then lowercase.
  * This is the most aggressive normalization — handles whitespace,
  * punctuation, quote variants, dashes, zero-width chars, etc.

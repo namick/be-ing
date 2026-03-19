@@ -6,6 +6,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { SectionReview } from "@/components/review/SectionReview";
+import type { SectionData } from "@/components/review/SectionReview";
 import { ProcessingStatus } from "@/components/review/ProcessingStatus";
 
 const statusColors: Record<string, string> = {
@@ -286,7 +287,7 @@ export default function AdminChapterReviewPage({
           {sections.map((section) => (
             <SectionReview
               key={section._id}
-              section={section as any}
+              section={section as unknown as SectionData}
               onUpdateSection={handleUpdateSection}
               onRemoveSection={handleRemoveSection}
               onUpdateOccurrence={handleUpdateOccurrence}

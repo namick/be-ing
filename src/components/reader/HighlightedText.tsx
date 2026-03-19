@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, ReactNode, useMemo, useCallback } from "react";
+import React, { useState, ReactNode, useMemo } from "react";
 
 interface Highlight {
   _id: string;
@@ -28,19 +28,8 @@ interface HighlightedTextProps {
 export function HighlightedText({
   highlights,
   children,
-  onHighlightClick,
 }: HighlightedTextProps) {
   const [activeNote, setActiveNote] = useState<string | null>(null);
-
-  const handleClick = useCallback(
-    (highlight: Highlight) => {
-      if (highlight.note) {
-        setActiveNote(activeNote === highlight._id ? null : highlight._id);
-      }
-      onHighlightClick?.(highlight);
-    },
-    [activeNote, onHighlightClick],
-  );
 
   // Sort highlights by start offset for consistent rendering
   const sortedHighlights = useMemo(

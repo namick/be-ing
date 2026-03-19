@@ -218,8 +218,6 @@ async function syncBook(slug: string): Promise<boolean> {
     }
   }
 
-  const defByDevId = new Map(allDefs.map((d) => [d._id, d]));
-
   const sectionCount = chapterDataList.reduce(
     (sum, cd) => sum + cd.sections.length,
     0,

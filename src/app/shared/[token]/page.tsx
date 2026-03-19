@@ -4,7 +4,6 @@ import React from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { useParams } from "next/navigation";
-import { HighlightedText } from "@/components/reader/HighlightedText";
 
 export default function SharedReadingPage() {
   const params = useParams<{ token: string }>();
@@ -37,7 +36,7 @@ export default function SharedReadingPage() {
     );
   }
 
-  const { book, highlights, title, description, userId } = result;
+  const { book, highlights, title, description } = result;
 
   return (
     <div className="min-h-dvh bg-stone-50 text-stone-800 font-serif">

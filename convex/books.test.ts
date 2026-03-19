@@ -152,7 +152,7 @@ describe("books", () => {
         status: "draft",
       });
 
-      const chapterId = await asAdmin.mutation(api.chapters.create, {
+      await asAdmin.mutation(api.chapters.create, {
         bookId,
         title: "Chapter 1",
         slug: "chapter-1",
@@ -197,7 +197,7 @@ describe("chapters", () => {
       const { t, asAdmin } = setup();
       const bookId = await createTestBook(asAdmin);
 
-      const chapterId = await asAdmin.mutation(api.chapters.create, {
+      await asAdmin.mutation(api.chapters.create, {
         bookId,
         title: "Chapter One",
         slug: "chapter-one",

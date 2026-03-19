@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { parseSections, extractDefinitionLinks } from "@/lib/markdown";
-import type { Section } from "@/lib/markdown";
 
 describe("parseSections", () => {
   it("returns empty array for empty string", () => {

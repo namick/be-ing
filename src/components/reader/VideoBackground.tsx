@@ -12,6 +12,7 @@ function CrossfadeVideo({ src, opacity }: { src: string; opacity: number }) {
   const videoA = useRef<HTMLVideoElement>(null);
   const videoB = useRef<HTMLVideoElement>(null);
   const [fadeFactor, setFadeFactor] = useState(1);
+  const [activeSlot, setActiveSlot] = useState<"a" | "b">("a");
   const activeRef = useRef<"a" | "b">("a");
 
   const handleTimeUpdate = useCallback(() => {
@@ -44,7 +45,9 @@ function CrossfadeVideo({ src, opacity }: { src: string; opacity: number }) {
     if (!active || !standby) return;
 
     // Swap: standby becomes active
-    activeRef.current = activeRef.current === "a" ? "b" : "a";
+    const next = activeRef.current === "a" ? "b" : "a";
+    activeRef.current = next;
+    setActiveSlot(next);
     setFadeFactor(1);
 
     // Reset the old active to beginning for next cycle
@@ -76,7 +79,7 @@ function CrossfadeVideo({ src, opacity }: { src: string; opacity: number }) {
     };
   }, [handleTimeUpdate, handleEnded]);
 
-  const aIsActive = activeRef.current === "a";
+  const aIsActive = activeSlot === "a";
   const aOpacity = aIsActive ? fadeFactor : 1 - fadeFactor;
   const bOpacity = aIsActive ? 1 - fadeFactor : fadeFactor;
 
@@ -113,17 +116,26 @@ export function VideoBackground({
   title: string;
   description: string;
 }) {
-  // Track all video srcs that have ever been visible so they stay in the DOM
-  const seenSrcs = useRef(new Set<string>());
-
-  useEffect(() => {
-    for (const [src, opacity] of videoOpacities) {
-      if (opacity > 0) seenSrcs.current.add(src);
+  // Track all video srcs that have ever been visible so they stay in the DOM.
+  // Updated during render (React-recommended pattern for deriving state from props).
+  const [seenSrcs, setSeenSrcs] = useState<Set<string>>(() => new Set());
+  let hasNewSrcs = false;
+  for (const [src, opacity] of videoOpacities) {
+    if (opacity > 0 && !seenSrcs.has(src)) {
+      hasNewSrcs = true;
+      break;
     }
-  });
+  }
+  if (hasNewSrcs) {
+    const next = new Set(seenSrcs);
+    for (const [src, opacity] of videoOpacities) {
+      if (opacity > 0) next.add(src);
+    }
+    setSeenSrcs(next);
+  }
 
   // Render all seen videos — CSS transition handles the section crossfade
-  const allSrcs = [...seenSrcs.current];
+  const allSrcs = [...seenSrcs];
   const hasAnyVideo = allSrcs.some((src) => (videoOpacities.get(src) ?? 0) > 0);
 
   return (

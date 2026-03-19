@@ -63,9 +63,10 @@ describe("computeVideoOpacities", () => {
     };
     const result = computeVideoOpacities(sectionRatios, videoMap);
     // video-a accumulates 0.2 + 0.6 = 0.8, video-b = 0.3
-    // max = 0.8, so video-a = 1, video-b = 0.3/0.8 = 0.375
+    // max = 0.8, so video-a = smoothstep(1) = 1
+    // video-b = smoothstep(0.3/0.8) = smoothstep(0.375) ≈ 0.3164
     expect(result.get("video-a.mp4")).toBe(1);
-    expect(result.get("video-b.mp4")).toBeCloseTo(0.375);
+    expect(result.get("video-b.mp4")).toBeCloseTo(0.3164, 3);
   });
 });
 
