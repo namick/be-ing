@@ -22,10 +22,10 @@ describe("useVideoOpacities", () => {
       useVideoOpacities(sectionRatios, videoMap)
     );
 
-    // s1 has ratio 0.8 which is max -> opacity 1
+    // s1 has ratio 0.8 which is max -> smoothstep(1) = 1
     expect(result.current.get("video-a.mp4")).toBe(1);
-    // s2 has ratio 0.2 -> 0.2/0.8 = 0.25
-    expect(result.current.get("video-b.mp4")).toBe(0.25);
+    // s2 has ratio 0.2 -> smoothstep(0.2/0.8) = smoothstep(0.25) = 0.15625
+    expect(result.current.get("video-b.mp4")).toBe(0.15625);
   });
 
   it("memoizes result when inputs are unchanged", () => {

@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vercel build output:
+    ".vercel/**",
+    // Convex auto-generated files:
+    "convex/_generated/**",
   ]),
 ]);
 

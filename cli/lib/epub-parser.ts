@@ -261,7 +261,6 @@ export function extractTextFromXhtml(html: string): string {
 
   // Walk through body (or root if no body)
   const body = $("body");
-  const root = body.length ? body : $.root();
 
   // Use body for find operations if available, otherwise root
   const container = body.length ? body : $("*").first();

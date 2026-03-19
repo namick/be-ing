@@ -2,6 +2,7 @@ import { convexTest } from "convex-test";
 import { expect, test, describe } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -17,7 +18,7 @@ async function setupWithHighlights(t: ReturnType<typeof convexTest>) {
     status: "published",
   });
 
-  let sectionId: any;
+  let sectionId: Id<"sections">;
   await t.run(async (ctx) => {
     const chapterId = await ctx.db.insert("chapters", {
       bookId,
@@ -199,7 +200,7 @@ describe("sharedReadings", () => {
       // Create another user's shared reading
       const asUser2 = t.withIdentity({ subject: "user_2" });
       // User 2 needs their own highlight
-      let sectionId: any;
+      let sectionId: Id<"sections">;
       await t.run(async (ctx) => {
         const chapters = await ctx.db
           .query("chapters")

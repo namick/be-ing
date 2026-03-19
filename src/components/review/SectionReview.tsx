@@ -18,7 +18,7 @@ interface OccurrenceData {
   definition: DefinitionData;
 }
 
-interface SectionData {
+export interface SectionData {
   _id: string;
   sectionKey: string;
   title?: string;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { splitTextAtBoundaries, indexOfNormalized } from "./split-text";
+import { splitTextAtBoundaries } from "./split-text";
 import type { SectionBoundary } from "../../src/lib/ai/types";
 
 function boundary(

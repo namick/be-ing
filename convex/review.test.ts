@@ -2,6 +2,7 @@ import { convexTest } from "convex-test";
 import { expect, test, describe } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -18,7 +19,7 @@ async function setupReviewState(t: ReturnType<typeof convexTest>) {
     status: "draft",
   });
 
-  let chapterId: any;
+  let chapterId: Id<"chapters">;
   await t.run(async (ctx) => {
     chapterId = await ctx.db.insert("chapters", {
       bookId,
@@ -159,7 +160,7 @@ describe("getProcessingStatus", () => {
       status: "draft",
     });
 
-    let chapterId: any;
+    let chapterId: Id<"chapters">;
     await t.run(async (ctx) => {
       chapterId = await ctx.db.insert("chapters", {
         bookId,

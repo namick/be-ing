@@ -193,6 +193,7 @@ export function SectionBlock({
       <div ref={contentRef} data-section-content>
         <ReactMarkdown
           components={{
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
             a: ({ node, ...props }) => (
               <a
                 {...props}

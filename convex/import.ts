@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 
 // CLI import mutations - these create books and chapters for imported content
 // In production, these should be protected by an API key or similar mechanism
@@ -43,7 +44,7 @@ export const createImportedBook = mutation({
       region: args.region,
       school: args.school,
       topics: args.topics,
-      structureType: args.structureType as any,
+      structureType: args.structureType as "chapters" | "books" | "dialogues" | "letters" | "meditations" | "aphorisms" | "propositions" | "continuous" | undefined,
       divisionLabel: args.divisionLabel,
       sourceUrl: args.sourceUrl,
       sourceId: args.sourceId,
@@ -92,7 +93,7 @@ export const removeImportedBook = mutation({
   args: { bookId: v.id("books") },
   handler: async (ctx, args) => {
     const { bookId } = args;
-    const affectedDefinitionIds = new Set<string>();
+    const affectedDefinitionIds = new Set<Id<"definitions">>();
 
     const chapters = await ctx.db
       .query("chapters")
@@ -122,7 +123,7 @@ export const removeImportedBook = mutation({
     // Delete all bookDefinitions for this book
     const bookDefs = await ctx.db
       .query("bookDefinitions")
-      .withIndex("by_book", (q: any) => q.eq("bookId", bookId))
+      .withIndex("by_book", (q) => q.eq("bookId", bookId))
       .collect();
     for (const bd of bookDefs) {
       await ctx.db.delete(bd._id);
@@ -130,14 +131,14 @@ export const removeImportedBook = mutation({
 
     // Clean up orphaned global definitions
     for (const defId of affectedDefinitionIds) {
-      const def = await ctx.db.get(defId as any);
+      const def = await ctx.db.get(defId);
       if (!def) continue;
       const remaining = await ctx.db
         .query("definitionOccurrences")
-        .withIndex("by_definition", (q) => q.eq("definitionId", defId as any))
+        .withIndex("by_definition", (q) => q.eq("definitionId", defId))
         .first();
       if (!remaining) {
-        await ctx.db.delete(defId as any);
+        await ctx.db.delete(defId);
       }
     }
 

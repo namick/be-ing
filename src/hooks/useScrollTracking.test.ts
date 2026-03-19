@@ -1,7 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
 import { useScrollTracking } from "./useScrollTracking";
-import React from "react";
 
 describe("useScrollTracking", () => {
   it("returns null activeSectionId and empty ratios when no sections", () => {

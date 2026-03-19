@@ -32,6 +32,8 @@ export default function BookDetailPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  // Sync form state when Convex data loads/changes
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (book) {
       setTitle(book.title);
@@ -40,6 +42,7 @@ export default function BookDetailPage() {
       setStatus(book.status);
     }
   }, [book]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   if (book === undefined) {
     return <p className="text-sm text-stone-500">Loading...</p>;

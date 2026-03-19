@@ -2,6 +2,8 @@
 
 Philosophy reading platform built with Next.js, Convex, Clerk, and Tailwind CSS.
 
+Always use **pnpm** (not npm) as the package manager for this project.
+
 ## Documentation (`ai-docs/`)
 
 Reference docs for AI agents working on this project. Read the relevant file before starting work in that area.

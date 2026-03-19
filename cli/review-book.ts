@@ -50,7 +50,7 @@ async function reviewBook(bookId: string) {
     const def = await client.query(api.lookup.getGlobalDefinition, { slug: t.slug });
     if (def) {
       const bookDef = def.bookDefinitions.find(
-        (bd: any) => bd.bookTitle === book.title
+        (bd) => bd.bookTitle === book.title
       );
       termDetails.push({
         term: t.term,

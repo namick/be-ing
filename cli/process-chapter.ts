@@ -3,7 +3,6 @@
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api";
 import { ClaudeAIProvider } from "../src/lib/ai/claude-provider";
-import type { SectionContent } from "../src/lib/ai/types";
 import type { Id } from "../convex/_generated/dataModel";
 import { splitTextAtBoundaries } from "./lib/split-text";
 import { computeWindows } from "./lib/sliding-window";

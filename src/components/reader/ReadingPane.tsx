@@ -54,12 +54,14 @@ export function ReadingPane({
   const defScrollOrigin = useRef<number | null>(null);
 
   // Reset state when sections change (chapter switch)
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     setActiveId(null);
     setActiveSectionId(sections[0]?.id ?? null);
     setSectionRatios(new Map());
     scrollContainerRef.current?.scrollTo({ top: 0 });
   }, [sections]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Scroll-driven section tracking
   useEffect(() => {

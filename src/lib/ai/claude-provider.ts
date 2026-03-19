@@ -101,11 +101,11 @@ async function runQuery(prompt: string, options?: {
         const contentLen = typeof msg.message?.content === "string"
           ? msg.message.content.length
           : Array.isArray(msg.message?.content)
-            ? msg.message.content.reduce((n: number, b: any) => n + (b.text?.length || 0), 0)
+            ? msg.message.content.reduce((n: number, b: unknown) => n + ((b as { text?: string }).text?.length || 0), 0)
             : 0;
         console.log(`  ${tag} [${elapsed()}s] assistant (${contentLen} chars)`);
       } else if (msg.type === "system") {
-        console.log(`  ${tag} [${elapsed()}s] system: ${(msg as any).subtype || ""}`);
+        console.log(`  ${tag} [${elapsed()}s] system: ${(msg as { type: string; subtype?: string }).subtype || ""}`);
       } else {
         console.log(`  ${tag} [${elapsed()}s] ${msg.type}`);
       }
@@ -153,7 +153,9 @@ export class ClaudeAIProvider implements AIProvider {
     sections: SectionContent[],
     targetSectionKeys: string[],
     authorName: string,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     _bookId?: string,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     _existingDefinitions?: Array<{
       slug: string;
       term: string;

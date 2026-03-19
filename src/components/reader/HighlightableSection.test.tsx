@@ -119,7 +119,7 @@ describe("HighlightableSection", () => {
       setSelectionState: mockSetSelectionState,
     });
 
-    const { container } = render(
+    render(
       <HighlightableSection {...defaultProps} isAuthenticated={false} />,
     );
 

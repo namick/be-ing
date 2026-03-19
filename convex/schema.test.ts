@@ -2,6 +2,7 @@ import { convexTest } from "convex-test";
 import { expect, test, describe } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -188,7 +189,7 @@ describe("sections", () => {
       status: "published",
     });
 
-    let chapterId: any;
+    let chapterId: Id<"chapters">;
     await t.run(async (ctx) => {
       chapterId = await ctx.db.insert("chapters", {
         bookId,
@@ -244,7 +245,7 @@ describe("definitions", () => {
       status: "published",
     });
 
-    let sectionId: any;
+    let sectionId: Id<"sections">;
     await t.run(async (ctx) => {
       const chapterId = await ctx.db.insert("chapters", {
         bookId,
@@ -298,10 +299,10 @@ describe("definitions", () => {
     });
     expect(definitions).toHaveLength(2);
 
-    const terms = definitions.map((d: any) => d.term).sort();
+    const terms = definitions.map((d) => d.term).sort();
     expect(terms).toEqual(["Eudaimonia", "Logos"]);
 
-    const eudaimonia = definitions.find((d: any) => d.term === "Eudaimonia");
+    const eudaimonia = definitions.find((d) => d.term === "Eudaimonia");
     expect(eudaimonia).toBeDefined();
     expect(eudaimonia!.description).toBe(
       "A state of flourishing or well-being.",
@@ -325,7 +326,7 @@ describe("definitions", () => {
       status: "published",
     });
 
-    let sectionId: any;
+    let sectionId: Id<"sections">;
     await t.run(async (ctx) => {
       const chapterId = await ctx.db.insert("chapters", {
         bookId,

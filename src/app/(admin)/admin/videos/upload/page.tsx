@@ -15,6 +15,8 @@ export default function UploadVideoPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("");
+  const [style, setStyle] = useState("");
   const [tags, setTags] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -60,6 +62,8 @@ export default function UploadVideoPage() {
       setUploadPhase("Saving video record...");
       await createVideo({
         title: title.trim(),
+        category: category.trim(),
+        style: style.trim(),
         storageId,
         tags: tags
           ? tags
@@ -131,6 +135,34 @@ export default function UploadVideoPage() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
+            required
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-stone-700">
+            Category
+          </label>
+          <input
+            type="text"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
+            placeholder="e.g. nature, abstract, urban"
+            required
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-stone-700">
+            Style
+          </label>
+          <input
+            type="text"
+            value={style}
+            onChange={(e) => setStyle(e.target.value)}
+            className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
+            placeholder="e.g. slow-motion, timelapse, aerial"
             required
           />
         </div>
