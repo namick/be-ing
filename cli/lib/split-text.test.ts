@@ -115,21 +115,17 @@ describe("splitTextAtBoundaries", () => {
     expect(result[1].content).toContain("More of the second section.");
   });
 
-  it("throws if a startMarker is not found in the text", () => {
+  it("skips boundaries whose startMarker is not found", () => {
     const rawText = "Some text that does not contain the marker.";
     const boundaries: SectionBoundary[] = [
       boundary("missing", "This marker does not exist in the text"),
     ];
 
-    expect(() => splitTextAtBoundaries(rawText, boundaries)).toThrow(
-      /startMarker not found.*missing/i
-    );
+    const result = splitTextAtBoundaries(rawText, boundaries);
+    expect(result).toHaveLength(0);
   });
 
-  it("throws if startMarkers are found in wrong order", () => {
-    // When boundaries are listed in an order that doesn't match the text,
-    // sequential searching means the second marker won't be found after the
-    // first marker's position — so this manifests as a "not found" error.
+  it("sorts out-of-order boundaries by their position in the text", () => {
     const rawText = [
       "Second section appears first in text.",
       "First section appears second in text.",
@@ -140,9 +136,11 @@ describe("splitTextAtBoundaries", () => {
       boundary("second", "Second section appears first in text."),
     ];
 
-    expect(() => splitTextAtBoundaries(rawText, boundaries)).toThrow(
-      /startMarker not found.*second/i
-    );
+    const result = splitTextAtBoundaries(rawText, boundaries);
+    expect(result).toHaveLength(2);
+    // Sorted by position: "second" appears first in the text
+    expect(result[0].sectionKey).toBe("second");
+    expect(result[1].sectionKey).toBe("first");
   });
 
   it("handles the first section where startMarker matches the beginning of text", () => {

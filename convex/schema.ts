@@ -177,6 +177,13 @@ export default defineSchema({
     .index("by_slug", ["slug"])
     .index("by_published", ["isPublished"]),
 
+  bookReviews: defineTable({
+    bookId: v.id("books"),
+    reviewText: v.string(),
+    score: v.string(),
+    reviewedAt: v.number(),
+  }).index("by_book", ["bookId"]),
+
   processingJobs: defineTable({
     chapterId: v.id("chapters"),
     status: v.union(

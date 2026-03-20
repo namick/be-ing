@@ -143,4 +143,4 @@ The `SUGGEST_VIDEO_MATCHES` prompt pairs sections to styles. With categories, ma
 - [x] Pipeline wiring — Both CLI and Convex action save `videoStyle` to sections
 - [x] Standalone matching — `pnpm process-chapter <id> --videos-only` to match videos on existing sections
 - [x] Random fallback — Sections without a `videoStyle` get a random video via deterministic hash
-- [ ] Admin UI — Update `/admin/videos` to show category/style grouping
+- [x] Admin UI — Update `/admin/videos` to show category/style grouping
