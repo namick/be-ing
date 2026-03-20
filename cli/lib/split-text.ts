@@ -65,15 +65,20 @@ function indexOfNormalized(text: string, marker: string, searchFrom: number): nu
  */
 export function splitTextAtBoundaries(
   rawText: string,
-  boundaries: SectionBoundary[]
+  inputBoundaries: SectionBoundary[]
 ): SectionContent[] {
+  let boundaries = inputBoundaries;
   if (boundaries.length === 0) {
     return [];
   }
 
-  // Find the position of each startMarker in the text, searching sequentially
+  // Find the position of each startMarker in the text, searching sequentially.
+  // Boundaries that can't be found are skipped (common with batched splitting
+  // of large chapters where the AI may hallucinate or misquote markers).
+  const foundBoundaries: SectionBoundary[] = [];
   const markerPositions: number[] = [];
   let searchFrom = 0;
+  let skipped = 0;
 
   for (const boundary of boundaries) {
     let pos = indexOfNormalized(rawText, boundary.startMarker, searchFrom);
@@ -89,26 +94,48 @@ export function splitTextAtBoundaries(
       }
     }
 
-    if (pos === -1) {
-      throw new Error(
-        `startMarker not found for section "${boundary.sectionKey}": "${boundary.startMarker}"`
-      );
+    // Last resort: search from the beginning (marker may be before searchFrom
+    // due to cross-batch ordering issues in large chapters)
+    if (pos === -1 && searchFrom > 0) {
+      pos = indexOfNormalized(rawText, boundary.startMarker, 0);
     }
+
+    if (pos === -1) {
+      console.warn(
+        `  WARNING: skipping section "${boundary.sectionKey}" — startMarker not found: "${boundary.startMarker.slice(0, 60)}..."`
+      );
+      skipped++;
+      continue;
+    }
+    foundBoundaries.push(boundary);
     markerPositions.push(pos);
     // Next search starts after this marker's beginning to handle duplicates
     searchFrom = pos + 1;
   }
 
-  // Validate markers appear in ascending order
-  for (let i = 1; i < markerPositions.length; i++) {
-    if (markerPositions[i] <= markerPositions[i - 1]) {
-      throw new Error(
-        `startMarkers are in wrong order: "${boundaries[i].sectionKey}" ` +
-          `(position ${markerPositions[i]}) appears before or at ` +
-          `"${boundaries[i - 1].sectionKey}" (position ${markerPositions[i - 1]})`
-      );
-    }
+  if (skipped > 0) {
+    console.warn(`  Skipped ${skipped} of ${boundaries.length} boundaries (${foundBoundaries.length} remaining)`);
   }
+
+  // Replace boundaries with the ones we actually found
+  boundaries = foundBoundaries;
+
+  // Sort by position (batched splitting can produce out-of-order boundaries)
+  const indexed = markerPositions.map((pos, i) => ({ pos, i }));
+  indexed.sort((a, b) => a.pos - b.pos);
+
+  // Remove duplicates (same position) keeping first
+  const deduped = indexed.filter((item, idx) =>
+    idx === 0 || item.pos > indexed[idx - 1].pos
+  );
+
+  markerPositions.length = 0;
+  const sortedBoundaries: SectionBoundary[] = [];
+  for (const { pos, i } of deduped) {
+    markerPositions.push(pos);
+    sortedBoundaries.push(boundaries[i]);
+  }
+  boundaries = sortedBoundaries;
 
   // Slice the text into sections
   const sections: SectionContent[] = [];

@@ -297,3 +297,26 @@ export const resetChapter = mutation({
     await ctx.db.patch(args.chapterId, { status: "draft" });
   },
 });
+
+export const saveBookReview = mutation({
+  args: {
+    bookId: v.id("books"),
+    reviewText: v.string(),
+    score: v.string(),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.insert("bookReviews", {
+      bookId: args.bookId,
+      reviewText: args.reviewText,
+      score: args.score,
+      reviewedAt: Date.now(),
+    });
+  },
+});
+
+export const updateChapterRawText = mutation({
+  args: { chapterId: v.id("chapters"), rawText: v.string() },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.chapterId, { rawText: args.rawText });
+  },
+});

@@ -86,6 +86,7 @@ async function reviewBook(bookId: string) {
   });
 
   // 5. Run the review with Claude (with tools so it can look up definitions)
+  let reviewResult: string | null = null;
   for await (const msg of query({
     prompt: reviewPrompt,
     options: {
@@ -97,6 +98,7 @@ async function reviewBook(bookId: string) {
   })) {
     if (msg.type === "result") {
       if (msg.subtype === "success" && msg.result) {
+        reviewResult = msg.result;
         console.log("\n=== REVIEW REPORT ===\n");
         console.log(msg.result);
         console.log("\n=== END REPORT ===");
@@ -104,6 +106,21 @@ async function reviewBook(bookId: string) {
         console.error("Review failed:", msg.subtype);
       }
     }
+  }
+
+  // 6. Save the review to the database
+  if (reviewResult) {
+    // Extract the overall score — use the last "score: N/10" match since the overall score comes at the end
+    const scoreMatches = [...reviewResult.matchAll(/(?:score|rating)[:\s]*(\d+(?:\.\d+)?)\s*(?:\/\s*10)?/gi)];
+    const lastMatch = scoreMatches.length > 0 ? scoreMatches[scoreMatches.length - 1] : null;
+    const score = lastMatch ? lastMatch[1] + "/10" : "N/A";
+
+    await client.mutation(api.cli.saveBookReview, {
+      bookId: typedBookId,
+      reviewText: reviewResult,
+      score,
+    });
+    console.log(`\nReview saved to database (score: ${score})`);
   }
 }
 

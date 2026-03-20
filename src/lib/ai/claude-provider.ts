@@ -20,7 +20,7 @@ import {
 
 const CLAUDE_CODE_PATH = process.env.CLAUDE_CODE_PATH || "claude";
 const MODEL = process.env.CLAUDE_MODEL || "opus";
-const QUERY_TIMEOUT_MS = 5 * 60 * 1000;
+const QUERY_TIMEOUT_MS = 10 * 60 * 1000;
 
 const ANNOTATION_SYSTEM_PROMPT =
   "You are a philosophy text annotator for a reading platform. " +
@@ -117,7 +117,68 @@ async function runQuery(prompt: string, options?: {
 }
 
 export class ClaudeAIProvider implements AIProvider {
+  /**
+   * Maximum chapter text size (in characters) that can be sent to the AI
+   * in a single split call. Chapters larger than this are pre-split into
+   * batches at natural boundaries before being sent to the AI.
+   */
+  private static readonly SPLIT_MAX_CHARS = 200_000;
+
   async splitIntoSections(rawText: string, bookContext: {
+    title: string;
+    author: string;
+    structureType?: string;
+  }): Promise<SectionBoundary[]> {
+    // For texts under the limit, send the entire chapter in one call
+    if (rawText.length <= ClaudeAIProvider.SPLIT_MAX_CHARS) {
+      return this.splitSingleBatch(rawText, bookContext);
+    }
+
+    // Large text — pre-split into chunks and process in batches
+    console.log(
+      `  [split] Chapter is ${(rawText.length / 1024).toFixed(0)}KB — ` +
+      `pre-splitting into batches (limit: ${(ClaudeAIProvider.SPLIT_MAX_CHARS / 1024).toFixed(0)}KB)`
+    );
+
+    const chunks = this.preSplitAtNaturalBoundaries(rawText);
+    console.log(`  [split] Found ${chunks.length} natural chunks`);
+
+    const batches = this.groupChunksIntoBatches(chunks);
+    console.log(`  [split] Grouped into ${batches.length} batches`);
+
+    // Process each batch and merge results
+    const allBoundaries: SectionBoundary[] = [];
+    const usedKeys = new Set<string>();
+
+    for (let i = 0; i < batches.length; i++) {
+      const batchText = batches[i];
+      console.log(
+        `  [split] Processing batch ${i + 1}/${batches.length} ` +
+        `(${(batchText.length / 1024).toFixed(0)}KB)`
+      );
+
+      const batchBoundaries = await this.splitSingleBatch(batchText, bookContext);
+
+      // Deduplicate section keys across batches
+      for (const boundary of batchBoundaries) {
+        if (usedKeys.has(boundary.sectionKey)) {
+          let suffix = 2;
+          while (usedKeys.has(`${boundary.sectionKey}-${suffix}`)) suffix++;
+          boundary.sectionKey = `${boundary.sectionKey}-${suffix}`;
+        }
+        usedKeys.add(boundary.sectionKey);
+        allBoundaries.push(boundary);
+      }
+    }
+
+    console.log(`  [split] Merged result: ${allBoundaries.length} total sections from ${batches.length} batches`);
+    return allBoundaries;
+  }
+
+  /**
+   * Send a single text chunk to the AI for section splitting.
+   */
+  private async splitSingleBatch(rawText: string, bookContext: {
     title: string;
     author: string;
     structureType?: string;
@@ -135,6 +196,64 @@ export class ClaudeAIProvider implements AIProvider {
     });
 
     return extractJsonArray(result) as SectionBoundary[];
+  }
+
+  /**
+   * Pre-split large text at natural boundaries for batched processing.
+   *
+   * Tries structural markers first (§, numbered sections, CHAPTER, BOOK, etc.),
+   * then falls back to paragraph boundaries (double newlines).
+   */
+  private preSplitAtNaturalBoundaries(text: string): string[] {
+    // Try structural markers: §, numbered sections, Roman numeral headings, etc.
+    const structuralPattern = /(?=(?:^|\n)(?:§\s*\d+|CHAPTER\s|BOOK\s|PART\s|SECTION\s|(?:^|\n)[IVXLCDM]+\.\s))/i;
+    let parts = text.split(structuralPattern).filter((p) => p.length > 0);
+
+    if (parts.length > 1) {
+      console.log(`  [split] Pre-split using structural markers (${parts.length} chunks)`);
+      return parts;
+    }
+
+    // Fallback: split at paragraph boundaries (double newlines)
+    parts = text.split(/\n\n+/).filter((p) => p.length > 0);
+
+    if (parts.length > 1) {
+      console.log(`  [split] Pre-split using paragraph boundaries (${parts.length} chunks)`);
+      return parts;
+    }
+
+    // Last resort: return the whole text as a single chunk
+    console.warn(`  [split] WARNING: No natural boundaries found — sending full text as one chunk`);
+    return [text];
+  }
+
+  /**
+   * Group pre-split chunks into batches that each fit under the size limit.
+   * Preserves chunk ordering and joins chunks with double newlines.
+   */
+  private groupChunksIntoBatches(chunks: string[]): string[] {
+    const batches: string[] = [];
+    let currentBatch = "";
+
+    for (const chunk of chunks) {
+      const separator = currentBatch.length > 0 ? "\n\n" : "";
+      const combined = currentBatch + separator + chunk;
+
+      if (combined.length > ClaudeAIProvider.SPLIT_MAX_CHARS && currentBatch.length > 0) {
+        // Current batch is full — push it and start a new one
+        batches.push(currentBatch);
+        currentBatch = chunk;
+      } else {
+        currentBatch = combined;
+      }
+    }
+
+    // Push the last batch
+    if (currentBatch.length > 0) {
+      batches.push(currentBatch);
+    }
+
+    return batches;
   }
 
   /**

@@ -2,6 +2,16 @@ import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { requireAdmin } from "./auth";
 
+export const getBookReviews = query({
+  args: { bookId: v.id("books") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("bookReviews")
+      .withIndex("by_book", (q) => q.eq("bookId", args.bookId))
+      .collect();
+  },
+});
+
 export const getChapterReview = query({
   args: { chapterId: v.id("chapters") },
   handler: async (ctx, args) => {
