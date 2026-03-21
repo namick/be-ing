@@ -4,11 +4,11 @@
 
 **Foundation**: Next.js + Convex + Clerk + Tailwind CSS v4 initialized and building cleanly. Switched from npm to pnpm.
 
-**Schema**: Fully defined with 12 tables — books, chapters, sections, definitions, bookDefinitions, definitionOccurrences, videoStyles, videoPrompts, videos, highlights, sharedReadings, collections, processingJobs. Extended with flexible work structures, import provenance, chapter types, three-layer definitions, and a three-table video model (styles → prompts → videos) with variety algorithm and disable support.
+**Schema**: Fully defined with 11 tables — books, chapters, sections, definitions, definitionOccurrences, videoStyles, videoPrompts, videos, highlights, sharedReadings, collections, processingJobs. Extended with flexible work structures, import provenance, chapter types, two-layer definitions (global + in-context), cached stats on books and sections, and a three-table video model (styles → prompts → videos) with variety algorithm and disable support.
 
 **Import Pipeline**: [DONE] `pnpm import-book` CLI tool imports from Project Gutenberg (3,500+ philosophy books) via Gutendex API, EPUB, or plain text. AI classifies structure type, generates metadata, detects chapters, and writes to Convex.
 
-**Processing Pipeline**: [DONE] `pnpm process-chapter` CLI tool uses Claude Agent SDK to split text into sections, identify terms, generate three-layer definitions, and suggest video matches. Claude has Bash tools to look up and reuse existing definitions.
+**Processing Pipeline**: [DONE] `pnpm process-chapter` CLI tool uses Claude Agent SDK to split text into sections, identify terms, generate two-layer definitions (global stubs + in-context), and suggest video matches. Non-content chapters (frontmatter/backmatter) are rejected. Claude has Bash tools to look up and reuse existing definitions.
 
 **Review Pipeline**: [DONE] `pnpm review-book` CLI tool reviews accuracy, consistency, bias, missing book-level definitions, and accessibility. Outputs structured quality report.
 
@@ -66,6 +66,7 @@ sections
   chapterId → chapters
   sectionKey, title, description, markdownContent, order
   videoStyle (e.g. "metaphysics/ground-of-being"), aiSuggestedVideoStyle
+  definitionCount, definedCount (cached stats)
   Index: by_chapter_order
 
 definitions
@@ -74,12 +75,6 @@ definitions
   bookId → books (null = global, shared across all books)
   ownerId (for private definitions scoped to a user's books)
   Indexes: by_slug, by_book, search_definitions (full-text on term)
-
-bookDefinitions
-  definitionId → definitions
-  bookId → books
-  description (how this author uses the term in this book)
-  Indexes: by_definition_book, by_book
 
 definitionOccurrences
   definitionId → definitions
@@ -134,13 +129,11 @@ processingJobs
 
 ## Definition Philosophy
 
-Three layers of definitions serve different reading needs:
+Two layers of definitions serve different reading needs:
 
-1. **Global definitions** (`definitions` table, `bookId` = null): Neutral, modern, commonly understood meaning of the term as used in philosophy today. Written so an 8th grader could understand it but a college philosophy student would respect it. Never biased toward any specific author. Shared across all books. Includes optional `sepUrl` for authoritative depth.
+1. **Global definitions** (`definitions` table, `bookId` = null): Neutral, modern, commonly understood meaning of the term as used in philosophy today. Written so an 8th grader could understand it but a college philosophy student would respect it. Never biased toward any specific author. Shared across all books. Includes optional `sepUrl` for authoritative depth. Created as stubs (description = term name) during chapter processing, then filled in by `pnpm generate-definitions`.
 
-2. **Book-level definitions** (`bookDefinitions` table): Only created when an author's usage differs meaningfully from the modern standard. Explains how THIS author uses the term in THIS book. E.g., Hart's use of "contingency" vs. the standard philosophical definition.
-
-3. **In-context definitions** (`definitionOccurrences.inContext`): Passage-specific rephrasing of what the author means by this term RIGHT HERE. Helps the reader understand the sentence they just read.
+2. **In-context definitions** (`definitionOccurrences.inContext`): Passage-specific rephrasing of what the author means by this term RIGHT HERE. Helps the reader understand the sentence they just read.
 
 Cross-book referencing: The `definitionOccurrences.by_definition` index lets you find every passage across every book where a term is used. Global definitions are reused — Claude looks up existing definitions before generating new ones.
 
@@ -168,14 +161,14 @@ Processes a chapter's raw text into structured reading content using Claude Agen
 **Steps**:
 1. Split into sections — logical reading units with titles and descriptions
 2. Identify terms — philosophical terms, proper nouns, advanced vocabulary; flags non-standard usage
-3. Generate definitions — three-layer system; Claude has Bash tools to look up existing global definitions and reuse them via `findOrCreateDefinition` and `findOrCreateBookDefinition` helpers
+3. Generate definitions — two-layer system (global stubs + in-context); Claude has Bash tools to look up existing global definitions and reuse them via `findOrCreateDefinition` helper
 4. Suggest video matches — thematic pairing of ambient videos to sections
 
 ### `pnpm review-book` [DONE]
 
 Post-processing quality review of all definitions for a book.
 
-**Reviews**: accuracy, consistency, bias, missing book-level definitions, unnecessary book-level definitions, accessibility. Claude has Bash tools to investigate specific terms. Outputs a structured quality report with severity ratings and a quality score.
+**Reviews**: accuracy, consistency, bias, accessibility. Claude has Bash tools to investigate specific terms. Outputs a structured quality report with severity ratings and a quality score.
 
 ### `pnpm lookup` [DONE]
 
@@ -187,7 +180,7 @@ Backed by Convex queries in `convex/lookup.ts`.
 
 ## AI Prompt Registry
 
-All 8 AI prompts live in `src/lib/ai/prompts.ts` (single source of truth). Viewable in the admin UI at `/admin/prompts`.
+All 7 AI prompts live in `src/lib/ai/prompts.ts` (single source of truth). Viewable in the admin UI at `/admin/prompts`.
 
 | Prompt | Tool | Has Bash Tools | Max Turns |
 |---|---|---|---|
@@ -196,9 +189,8 @@ All 8 AI prompts live in `src/lib/ai/prompts.ts` (single source of truth). Viewa
 | Generate Book Metadata | import-book | No | 3 |
 | Split Into Sections | process-chapter | No | 3 |
 | Identify Terms | process-chapter | No | 3 |
-| Generate Definitions (3-Layer) | process-chapter | Yes | 10 |
+| Generate Definitions (2-Layer) | process-chapter | Yes | 10 |
 | Suggest Video Matches | process-chapter | No | 3 |
-| Review Book Definitions | review-book | Yes | 20 |
 
 ## Next.js App Router Structure
 
@@ -293,12 +285,11 @@ Admin/user pastes raw text
   → AI processing triggered (status: "processing")
     1. splitIntoSections — AI identifies section breaks, generates keys/titles
     2. identifyTerms — AI finds vocabulary needing definitions, flags non-standard usage
-    3. generateDefinitions — three-layer system:
+    3. generateDefinitions — two-layer system:
        - Claude looks up each term via Bash tools (existing global defs reused)
-       - Global definition: neutral, modern, 8th-grader accessible
-       - Book-level definition: only if author's usage differs from standard
+       - Global definition: stub created (description = term name), later filled by generate-definitions
        - In-context definition: passage-specific rephrasing per occurrence
-       - findOrCreateDefinition / findOrCreateBookDefinition helpers handle dedup
+       - findOrCreateDefinition helper handles dedup
     4. suggestVideoMatches — AI matches sections to tagged videos by thematic relevance
   → Results saved (status: "review")
   → Admin/user reviews, edits, approves each piece
@@ -407,7 +398,7 @@ All code is developed test-first. 21 test files, 157+ tests.
 
 ### Phase 1: Foundation + Core Reading Experience
 1. [DONE] Create new repo, initialize Next.js + Convex + Clerk + Tailwind
-2. [DONE] Define full Convex schema (10 tables, extended with structureType, divisionLabel, chapterType, bookDefinitions, import provenance, sepUrl)
+2. [DONE] Define full Convex schema (11 tables, extended with structureType, divisionLabel, chapterType, import provenance, sepUrl, cached stats)
 3. Port reading components from current `frontend.tsx` — partially done, components exist but not verified with real data
 4. Extract custom hooks (scroll tracking, proximity, video opacity) — partially done
 5. Port CSS from `index.css` — partially done
@@ -426,10 +417,10 @@ All code is developed test-first. 21 test files, 157+ tests.
 ### Phase 3: AI Pipeline + Import
 15. [DONE] Define `AIProvider` interface and types
 16. [DONE] Build `pnpm import-book` CLI — Gutendex API, EPUB/text parsing, AI structure detection, metadata generation, Convex mutations
-17. [DONE] Build `pnpm process-chapter` CLI — Claude Agent SDK with three-layer definitions, Bash tools for definition reuse
+17. [DONE] Build `pnpm process-chapter` CLI — Claude Agent SDK with two-layer definitions, Bash tools for definition reuse, chapter type guard
 18. [DONE] Build `pnpm review-book` CLI — quality review with Bash tools
 19. [DONE] Build `pnpm lookup` CLI — definition queries and stats
-20. [DONE] Central prompt registry in `src/lib/ai/prompts.ts` (8 prompts)
+20. [DONE] Central prompt registry in `src/lib/ai/prompts.ts` (7 prompts)
 21. Build review workflow UI — components exist, not fully connected
 22. Connect paste-raw-text → AI processing → review → publish flow — not done
 23. Process books at scale — one test import done (Steiner), no chapters processed with real AI yet

@@ -97,7 +97,7 @@ function splitTitle(fullTitle: string): { title: string; subtitle?: string } {
 type ChapterType = "content" | "frontmatter" | "backmatter";
 
 const FRONTMATTER_PATTERNS = [
-  /^front\s*matter$/i,
+  /front\s*matter/i,
   /^contents$/i,
   /^table\s+of\s+contents$/i,
   /^title\s*page$/i,
@@ -110,10 +110,12 @@ const FRONTMATTER_PATTERNS = [
   /^introduction$/i,
   /^editor'?s?\s+note/i,
   /^translator'?s?\s+note/i,
+  /^publishing\s+info/i,
 ];
 
 const BACKMATTER_PATTERNS = [
-  /^back\s*matter$/i,
+  /back\s*matter/i,
+  /end\s*matter/i,
   /^appendix/i,
   /^endnotes$/i,
   /^footnotes$/i,
@@ -124,6 +126,7 @@ const BACKMATTER_PATTERNS = [
   /^also\s+by/i,
   /^other\s+books/i,
   /^glossary$/i,
+  /\blicen[cs]e\b/i,
 ];
 
 function classifyChapterType(

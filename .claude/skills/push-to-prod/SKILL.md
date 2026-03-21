@@ -60,7 +60,6 @@ The script connects to two Convex deployments simultaneously:
 4. **Create book in prod**: Inserts book record, gets new prod ID
 5. **Upsert definitions**: Global definitions matched by slug (update if exists, create if not). Book-scoped definitions always created fresh
 6. **Import chapters**: Each chapter + sections + occurrences in one mutation (stays within Convex write limits)
-7. **Create book-definition links**: Maps dev definition IDs to prod IDs via the upsert response
 
 Key files:
 - `cli/sync-to-prod.ts` -- the CLI script

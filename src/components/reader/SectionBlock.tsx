@@ -184,7 +184,7 @@ export function SectionBlock({
   }, [highlights, onHighlightClick]);
 
   return (
-    <div ref={ref} data-section-id={section.id} className="section-block">
+    <div ref={ref} id={section.id} data-section-id={section.id} className="section-block">
       {sectionTitle && (
         <h3 className="text-sm font-sans uppercase tracking-[0.2em] text-stone-400 mb-6">
           {sectionTitle}

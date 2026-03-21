@@ -12,32 +12,11 @@ export const getGlobalDefinition = query({
     const globalDef = candidates.find((d) => d.bookId === undefined);
     if (!globalDef) return null;
 
-    // Get all book-level definitions for this term
-    const bookDefs = await ctx.db
-      .query("bookDefinitions")
-      .withIndex("by_definition_book", (q) =>
-        q.eq("definitionId", globalDef._id),
-      )
-      .collect();
-
-    // Resolve book titles for each bookDefinition
-    const bookDefsWithTitles = await Promise.all(
-      bookDefs.map(async (bd) => {
-        const book = await ctx.db.get(bd.bookId);
-        return {
-          bookTitle: book?.title ?? "Unknown",
-          bookAuthor: book?.author ?? "Unknown",
-          description: bd.description,
-        };
-      }),
-    );
-
     return {
       term: globalDef.term,
       slug: globalDef.slug,
       description: globalDef.description,
       sepUrl: globalDef.sepUrl,
-      bookDefinitions: bookDefsWithTitles,
     };
   },
 });
@@ -53,7 +32,7 @@ export const getBookTerms = query({
 
     const defCounts = new Map<
       string,
-      { term: string; slug: string; count: number; hasBookDef: boolean }
+      { term: string; slug: string; count: number }
     >();
 
     for (const chapter of chapters) {
@@ -76,19 +55,10 @@ export const getBookTerms = query({
           if (existing) {
             existing.count++;
           } else {
-            // Check if book-level definition exists
-            const bookDef = await ctx.db
-              .query("bookDefinitions")
-              .withIndex("by_definition_book", (q) =>
-                q.eq("definitionId", def._id).eq("bookId", args.bookId),
-              )
-              .first();
-
             defCounts.set(def.slug, {
               term: def.term,
               slug: def.slug,
               count: 1,
-              hasBookDef: !!bookDef,
             });
           }
         }
@@ -163,13 +133,9 @@ export const getStats = query({
   handler: async (ctx) => {
     const allDefs = await ctx.db.query("definitions").collect();
     const globalDefs = allDefs.filter((d) => d.bookId === undefined);
-    const bookDefs = await ctx.db.query("bookDefinitions").collect();
-    const uniqueBooks = new Set(bookDefs.map((bd) => bd.bookId));
 
     return {
       totalGlobalDefinitions: globalDefs.length,
-      totalBookDefinitions: bookDefs.length,
-      booksWithDefinitions: uniqueBooks.size,
     };
   },
 });

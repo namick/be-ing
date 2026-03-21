@@ -40,6 +40,18 @@ export default defineSchema({
     sourceId: v.optional(v.string()), // e.g., Gutenberg ID
     yearPublished: v.optional(v.number()),
     translator: v.optional(v.string()),
+    // Cached stats (updated by recalculateBookStats)
+    stats: v.optional(
+      v.object({
+        chapterCount: v.number(),
+        contentChapterCount: v.number(),
+        completedChapterCount: v.optional(v.number()),
+        sectionCount: v.number(),
+        completedSectionCount: v.number(),
+        definitionCount: v.number(),
+        definedCount: v.number(),
+      }),
+    ),
   })
     .index("by_slug", ["slug"])
     .index("by_owner", ["ownerId"])
@@ -82,6 +94,9 @@ export default defineSchema({
     order: v.number(),
     videoStyle: v.optional(v.string()), // e.g. "metaphysics/ground-of-being"
     aiSuggestedVideoStyle: v.optional(v.string()),
+    // Cached stats (updated by recalculateBookStats)
+    definitionCount: v.optional(v.number()),
+    definedCount: v.optional(v.number()),
   }).index("by_chapter_order", ["chapterId", "order"]),
 
   definitions: defineTable({
@@ -102,14 +117,6 @@ export default defineSchema({
       searchField: "term",
       filterFields: ["bookId"],
     }),
-
-  bookDefinitions: defineTable({
-    definitionId: v.id("definitions"),
-    bookId: v.id("books"),
-    description: v.string(), // How this author uses the term in this book
-  })
-    .index("by_definition_book", ["definitionId", "bookId"])
-    .index("by_book", ["bookId"]),
 
   definitionOccurrences: defineTable({
     definitionId: v.id("definitions"),

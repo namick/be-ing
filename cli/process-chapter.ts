@@ -30,7 +30,14 @@ async function processChapter(chapterId: string) {
     chapterId: typedChapterId,
   });
   console.log(`  Title: "${chapter.title}"`);
+  console.log(`  Chapter type: ${chapter.chapterType}`);
   console.log(`  Raw text length: ${chapter.rawText.length} characters`);
+
+  if (chapter.chapterType !== "content") {
+    console.error(`\nError: This chapter is "${chapter.chapterType}" — only content chapters should be processed.`);
+    console.error("Front matter, back matter, and other supplementary chapters are displayed as-is without definitions.");
+    process.exit(1);
+  }
 
   const book = await client.query(api.books.getById, {
     bookId: chapter.bookId,
@@ -101,7 +108,6 @@ async function processChapter(chapterId: string) {
       slug: string;
       description: string;
       type: "text" | "image";
-      bookDescription?: string;
       occurrences: Array<{ sectionKey: string; inContext: string; anchorId: string }>;
     }> = [];
 
@@ -144,7 +150,6 @@ async function processChapter(chapterId: string) {
         slug: d.slug,
         description: d.description,
         type: d.type,
-        bookDescription: d.bookDescription ?? undefined,
         occurrences: d.occurrences,
       })));
 
@@ -159,7 +164,6 @@ async function processChapter(chapterId: string) {
           slug: d.slug,
           description: d.description,
           type: d.type,
-          bookDescription: d.bookDescription ?? undefined,
           occurrences: d.occurrences,
         })),
       });

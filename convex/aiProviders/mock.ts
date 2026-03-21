@@ -30,7 +30,6 @@ export type AnnotationResult = {
     term: string;
     slug: string;
     description: string;
-    bookDescription?: string | null;
     type: "text" | "image";
     occurrences: Array<{ sectionKey: string; inContext: string; anchorId: string }>;
   }>;
@@ -133,7 +132,6 @@ export function annotateAndDefine(
     term: t.term,
     slug: t.slug,
     description: `Definition of ${t.term}.`,
-    bookDescription: null,
     type: "text" as const,
     occurrences: t.occurrences.map((occ, i) => ({
       sectionKey: occ.sectionKey,

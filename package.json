@@ -13,7 +13,6 @@
     "import-book": "tsx cli/import-book.ts",
     "lookup": "tsx cli/lib/lookup.ts",
     "generate-definitions": "tsx cli/generate-definitions.ts",
-    "generate-book-definitions": "tsx cli/generate-book-definitions.ts",
     "review-book": "tsx cli/review-book.ts",
     "upload-video": "tsx cli/upload-video.ts",
     "sync-to-prod": "tsx cli/sync-to-prod.ts",

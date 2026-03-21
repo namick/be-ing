@@ -23,6 +23,7 @@ export const getChapterForProcessing = query({
       slug: chapter.slug,
       rawText: chapter.rawText,
       status: chapter.status,
+      chapterType: chapter.chapterType ?? "content",
     };
   },
 });
@@ -163,118 +164,6 @@ export const updateDefinitionDescription = mutation({
   },
 });
 
-/**
- * Get all terms used in a book along with their global definitions,
- * existing book definitions, and sample in-context usages.
- * Used by generate-book-definitions CLI to decide which terms need book-level definitions.
- */
-export const getBookTermsForDefinitions = query({
-  args: { bookId: v.id("books") },
-  handler: async (ctx, args) => {
-    const book = await ctx.db.get(args.bookId);
-    if (!book) throw new Error("Book not found");
-
-    const chapters = await ctx.db
-      .query("chapters")
-      .withIndex("by_book_order", (q) => q.eq("bookId", args.bookId))
-      .collect();
-
-    // Collect all definition occurrences across all chapters
-    const termData = new Map<
-      string,
-      {
-        definitionId: string;
-        term: string;
-        slug: string;
-        globalDescription: string;
-        hasBookDef: boolean;
-        sampleContexts: string[];
-      }
-    >();
-
-    for (const chapter of chapters) {
-      const sections = await ctx.db
-        .query("sections")
-        .withIndex("by_chapter_order", (q) => q.eq("chapterId", chapter._id))
-        .collect();
-
-      for (const section of sections) {
-        const occs = await ctx.db
-          .query("definitionOccurrences")
-          .withIndex("by_section", (q) => q.eq("sectionId", section._id))
-          .collect();
-
-        for (const occ of occs) {
-          const def = await ctx.db.get(occ.definitionId);
-          if (!def || def.bookId !== undefined) continue;
-
-          const existing = termData.get(def.slug);
-          if (existing) {
-            if (existing.sampleContexts.length < 3) {
-              existing.sampleContexts.push(occ.inContext);
-            }
-          } else {
-            // Check for existing book definition
-            const bookDef = await ctx.db
-              .query("bookDefinitions")
-              .withIndex("by_definition_book", (q) =>
-                q.eq("definitionId", def._id).eq("bookId", args.bookId),
-              )
-              .first();
-
-            termData.set(def.slug, {
-              definitionId: def._id,
-              term: def.term,
-              slug: def.slug,
-              globalDescription: def.description,
-              hasBookDef: !!bookDef,
-              sampleContexts: [occ.inContext],
-            });
-          }
-        }
-      }
-    }
-
-    return {
-      bookTitle: book.title,
-      bookAuthor: book.author,
-      terms: Array.from(termData.values()).sort((a, b) =>
-        a.term.localeCompare(b.term),
-      ),
-    };
-  },
-});
-
-/**
- * Create or update a book-level definition for a term.
- */
-export const saveBookDefinition = mutation({
-  args: {
-    definitionId: v.id("definitions"),
-    bookId: v.id("books"),
-    description: v.string(),
-  },
-  handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("bookDefinitions")
-      .withIndex("by_definition_book", (q) =>
-        q.eq("definitionId", args.definitionId).eq("bookId", args.bookId),
-      )
-      .first();
-
-    if (existing) {
-      await ctx.db.patch(existing._id, { description: args.description });
-      return existing._id;
-    }
-
-    return await ctx.db.insert("bookDefinitions", {
-      definitionId: args.definitionId,
-      bookId: args.bookId,
-      description: args.description,
-    });
-  },
-});
-
 export const resetChapter = mutation({
   args: { chapterId: v.id("chapters") },
   handler: async (ctx, args) => {
@@ -318,5 +207,19 @@ export const updateChapterRawText = mutation({
   args: { chapterId: v.id("chapters"), rawText: v.string() },
   handler: async (ctx, args) => {
     await ctx.db.patch(args.chapterId, { rawText: args.rawText });
+  },
+});
+
+export const updateChapterType = mutation({
+  args: {
+    chapterId: v.id("chapters"),
+    chapterType: v.union(
+      v.literal("content"),
+      v.literal("frontmatter"),
+      v.literal("backmatter"),
+    ),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.chapterId, { chapterType: args.chapterType });
   },
 });

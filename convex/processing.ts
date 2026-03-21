@@ -3,6 +3,7 @@ import { mutation, internalMutation } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { requireAdmin } from "./auth";
+import { internal } from "./_generated/api";
 
 export const startProcessing = mutation({
   args: {
@@ -116,32 +117,6 @@ async function findOrCreateDefinition(
 }
 
 /**
- * Look up an existing book-level definition, or create a new one.
- * Book definitions capture how a specific author uses a term in a specific book.
- */
-async function findOrCreateBookDefinition(
-  ctx: MutationCtx,
-  definitionId: Id<"definitions">,
-  bookId: Id<"books">,
-  description: string,
-): Promise<Id<"bookDefinitions">> {
-  const existing = await ctx.db
-    .query("bookDefinitions")
-    .withIndex("by_definition_book", (q) =>
-      q.eq("definitionId", definitionId).eq("bookId", bookId),
-    )
-    .first();
-  if (existing) {
-    return existing._id;
-  }
-  return await ctx.db.insert("bookDefinitions", {
-    definitionId,
-    bookId,
-    description,
-  });
-}
-
-/**
  * Save sections from the split step (raw text slices, no annotations yet).
  * Returns a map of sectionKey -> sectionId for use in the annotation step.
  */
@@ -196,7 +171,6 @@ export const saveAnnotationResults = mutation({
         slug: v.string(),
         description: v.string(),
         type: v.union(v.literal("text"), v.literal("image")),
-        bookDescription: v.optional(v.string()),
         occurrences: v.array(
           v.object({
             sectionKey: v.string(),
@@ -227,15 +201,6 @@ export const saveAnnotationResults = mutation({
         isPublic ? undefined : args.bookId,
       );
 
-      if (def.bookDescription) {
-        await findOrCreateBookDefinition(
-          ctx,
-          definitionId,
-          args.bookId,
-          def.bookDescription,
-        );
-      }
-
       for (const occ of def.occurrences) {
         const sectionId = args.sectionKeyToId[occ.sectionKey] as Id<"sections"> | undefined;
         if (sectionId) {
@@ -248,6 +213,11 @@ export const saveAnnotationResults = mutation({
         }
       }
     }
+
+    // Recalculate book stats after each annotation window
+    await ctx.scheduler.runAfter(0, internal.stats.recalculateBookStatsInternal, {
+      bookId: args.bookId,
+    });
   },
 });
 
@@ -260,11 +230,18 @@ export const finalizeProcessing = mutation({
     jobId: v.id("processingJobs"),
   },
   handler: async (ctx, args) => {
+    const chapter = await ctx.db.get(args.chapterId);
     await ctx.db.patch(args.chapterId, { status: "review" });
     await ctx.db.patch(args.jobId, {
       status: "completed",
       completedAt: Date.now(),
     });
+    // Recalculate book stats after processing completes
+    if (chapter) {
+      await ctx.scheduler.runAfter(0, internal.stats.recalculateBookStatsInternal, {
+        bookId: chapter.bookId,
+      });
+    }
   },
 });
 
@@ -290,7 +267,6 @@ export const saveProcessingResultsInternal = internalMutation({
         slug: v.string(),
         description: v.string(),
         type: v.union(v.literal("text"), v.literal("image")),
-        bookDescription: v.optional(v.string()),
         sepUrl: v.optional(v.string()),
         occurrences: v.array(
           v.object({
@@ -335,16 +311,6 @@ export const saveProcessingResultsInternal = internalMutation({
         isPublic ? undefined : args.bookId,
       );
 
-      // If a book-level description is provided, create/find a bookDefinition
-      if (def.bookDescription) {
-        await findOrCreateBookDefinition(
-          ctx,
-          definitionId,
-          args.bookId,
-          def.bookDescription,
-        );
-      }
-
       for (const occ of def.occurrences) {
         const sectionId = sectionKeyToId.get(occ.sectionKey);
         if (sectionId) {
@@ -365,6 +331,11 @@ export const saveProcessingResultsInternal = internalMutation({
     await ctx.db.patch(args.jobId, {
       status: "completed",
       completedAt: Date.now(),
+    });
+
+    // Recalculate book stats
+    await ctx.scheduler.runAfter(0, internal.stats.recalculateBookStatsInternal, {
+      bookId: args.bookId,
     });
   },
 });
@@ -401,7 +372,6 @@ export const saveProcessingResults = mutation({
         slug: v.string(),
         description: v.string(),
         type: v.union(v.literal("text"), v.literal("image")),
-        bookDescription: v.optional(v.string()),
         sepUrl: v.optional(v.string()),
         occurrences: v.array(
           v.object({
@@ -446,16 +416,6 @@ export const saveProcessingResults = mutation({
         isPublic ? undefined : args.bookId,
       );
 
-      // If a book-level description is provided, create/find a bookDefinition
-      if (def.bookDescription) {
-        await findOrCreateBookDefinition(
-          ctx,
-          definitionId,
-          args.bookId,
-          def.bookDescription,
-        );
-      }
-
       for (const occ of def.occurrences) {
         const sectionId = sectionKeyToId.get(occ.sectionKey);
         if (sectionId) {
@@ -476,6 +436,11 @@ export const saveProcessingResults = mutation({
     await ctx.db.patch(args.jobId, {
       status: "completed",
       completedAt: Date.now(),
+    });
+
+    // Recalculate book stats
+    await ctx.scheduler.runAfter(0, internal.stats.recalculateBookStatsInternal, {
+      bookId: args.bookId,
     });
   },
 });
@@ -542,14 +507,6 @@ export const rejectChapter = mutation({
         .first();
 
       if (!remainingOccs) {
-        // Also delete any bookDefinitions for this orphaned definition
-        const bookDefs = await ctx.db
-          .query("bookDefinitions")
-          .withIndex("by_definition_book", (q) => q.eq("definitionId", defId))
-          .collect();
-        for (const bd of bookDefs) {
-          await ctx.db.delete(bd._id);
-        }
         await ctx.db.delete(defId);
       }
     }

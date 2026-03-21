@@ -70,6 +70,13 @@ export const update = mutation({
         v.literal("published"),
       ),
     ),
+    chapterType: v.optional(
+      v.union(
+        v.literal("content"),
+        v.literal("frontmatter"),
+        v.literal("backmatter"),
+      ),
+    ),
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);

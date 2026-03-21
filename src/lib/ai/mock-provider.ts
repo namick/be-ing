@@ -94,7 +94,6 @@ export class MockAIProvider implements AIProvider {
       term: t.term,
       slug: t.slug,
       description: `Definition of ${t.term}.`,
-      bookDescription: null,
       type: "text" as const,
       occurrences: t.occurrences.map((occ, i) => ({
         sectionKey: occ.sectionKey,

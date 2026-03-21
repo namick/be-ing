@@ -42,21 +42,16 @@ async function reviewBook(bookId: string) {
     term: string;
     slug: string;
     globalDescription: string;
-    bookDescription?: string;
     occurrenceCount: number;
   }> = [];
 
   for (const t of terms) {
     const def = await client.query(api.lookup.getGlobalDefinition, { slug: t.slug });
     if (def) {
-      const bookDef = def.bookDefinitions.find(
-        (bd) => bd.bookTitle === book.title
-      );
       termDetails.push({
         term: t.term,
         slug: t.slug,
         globalDescription: def.description,
-        bookDescription: bookDef?.description,
         occurrenceCount: t.count,
       });
     }
@@ -67,11 +62,6 @@ async function reviewBook(bookId: string) {
     .map((t) => {
       let entry = `TERM: ${t.term} (${t.slug}) — ${t.occurrenceCount} occurrence(s)\n`;
       entry += `  Global: ${t.globalDescription.slice(0, 200)}...\n`;
-      if (t.bookDescription) {
-        entry += `  Book-level: ${t.bookDescription}\n`;
-      } else {
-        entry += `  Book-level: (none)\n`;
-      }
       return entry;
     })
     .join("\n");

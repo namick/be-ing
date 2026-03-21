@@ -80,16 +80,6 @@ export const getChapterData = query({
   },
 });
 
-export const getBookDefinitionLinks = query({
-  args: { bookId: v.id("books") },
-  handler: async (ctx, { bookId }) => {
-    return ctx.db
-      .query("bookDefinitions")
-      .withIndex("by_book", (q) => q.eq("bookId", bookId))
-      .collect();
-  },
-});
-
 /** Batch-fetch definitions by ID. */
 export const getDefinitionsByIds = query({
   args: { ids: v.array(v.id("definitions")) },
@@ -149,7 +139,7 @@ export const deleteChapterCascade = mutation({
   },
 });
 
-/** Delete book-level data: bookDefinitions, book-scoped definitions, book record. */
+/** Delete book-level data: book-scoped definitions, book record. */
 export const deleteBookMeta = mutation({
   args: { slug: v.string() },
   handler: async (ctx, { slug }) => {
@@ -158,12 +148,6 @@ export const deleteBookMeta = mutation({
       .withIndex("by_slug", (q) => q.eq("slug", slug))
       .first();
     if (!book) return null;
-
-    const bookDefs = await ctx.db
-      .query("bookDefinitions")
-      .withIndex("by_book", (q) => q.eq("bookId", book._id))
-      .collect();
-    for (const bd of bookDefs) await ctx.db.delete(bd._id);
 
     const scopedDefs = await ctx.db
       .query("definitions")
@@ -378,24 +362,3 @@ export const importChapter = mutation({
   },
 });
 
-/** Create bookDefinition links (how an author uses a term in a specific book). */
-export const importBookDefinitions = mutation({
-  args: {
-    bookId: v.id("books"),
-    links: v.array(
-      v.object({
-        definitionId: v.id("definitions"),
-        description: v.string(),
-      }),
-    ),
-  },
-  handler: async (ctx, { bookId, links }) => {
-    for (const link of links) {
-      await ctx.db.insert("bookDefinitions", {
-        definitionId: link.definitionId,
-        bookId,
-        description: link.description,
-      });
-    }
-  },
-});
