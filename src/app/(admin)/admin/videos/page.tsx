@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
@@ -122,10 +122,12 @@ function VideoCard({
   video,
   onDelete,
   onToggleDisabled,
+  onPlay,
 }: {
   video: Video;
   onDelete: (id: Id<"videos">) => void;
   onToggleDisabled: (id: Id<"videos">) => void;
+  onPlay: (video: Video) => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [deleting, setDeleting] = useState(false);
@@ -157,7 +159,10 @@ function VideoCard({
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >
-      <div className="relative aspect-[9/16] bg-stone-900">
+      <div
+        className="relative aspect-[9/16] cursor-pointer bg-stone-900"
+        onClick={() => onPlay(video)}
+      >
         <video
           ref={videoRef}
           src={video.url}
@@ -244,10 +249,12 @@ function StyleSection({
   group,
   onDeleteVideo,
   onToggleDisabled,
+  onPlayVideo,
 }: {
   group: StyleGroup;
   onDeleteVideo: (id: Id<"videos">) => void;
   onToggleDisabled: (id: Id<"videos">) => void;
+  onPlayVideo: (video: Video) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -299,6 +306,7 @@ function StyleSection({
                     video={video}
                     onDelete={onDeleteVideo}
                     onToggleDisabled={onToggleDisabled}
+                    onPlay={onPlayVideo}
                   />
                 ))}
               </div>
@@ -314,10 +322,12 @@ function CategorySection({
   group,
   onDeleteVideo,
   onToggleDisabled,
+  onPlayVideo,
 }: {
   group: CategoryGroup;
   onDeleteVideo: (id: Id<"videos">) => void;
   onToggleDisabled: (id: Id<"videos">) => void;
+  onPlayVideo: (video: Video) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -358,6 +368,7 @@ function CategorySection({
               group={styleGroup}
               onDeleteVideo={onDeleteVideo}
               onToggleDisabled={onToggleDisabled}
+              onPlayVideo={onPlayVideo}
             />
           ))}
         </div>
@@ -366,10 +377,64 @@ function CategorySection({
   );
 }
 
+function VideoLightbox({
+  video,
+  onClose,
+}: {
+  video: Video;
+  onClose: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
+    videoRef.current?.play();
+  }, []);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90"
+      onClick={onClose}
+    >
+      <div
+        className="relative max-h-[90vh] max-w-[90vw]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <video
+          ref={videoRef}
+          src={video.url}
+          controls
+          autoPlay
+          loop
+          playsInline
+          className="max-h-[90vh] max-w-[90vw] rounded-lg"
+        />
+        <button
+          onClick={onClose}
+          className="absolute -right-3 -top-3 rounded-full bg-stone-800 p-1.5 text-white shadow-lg transition-colors hover:bg-stone-700"
+        >
+          <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+        <p className="mt-2 text-center text-sm text-stone-400">{video.title}</p>
+      </div>
+    </div>
+  );
+}
+
 export default function AdminVideosPage() {
   const videos = useQuery(api.videos.list);
   const removeVideo = useMutation(api.videos.remove);
   const toggleDisabled = useMutation(api.videos.toggleDisabled);
+  const [lightboxVideo, setLightboxVideo] = useState<Video | null>(null);
 
   const groups = videos ? groupByCategory(videos as Video[]) : null;
   const totalVideos = videos?.length ?? 0;
@@ -386,6 +451,12 @@ export default function AdminVideosPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
+      {lightboxVideo && (
+        <VideoLightbox
+          video={lightboxVideo}
+          onClose={() => setLightboxVideo(null)}
+        />
+      )}
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold tracking-tight text-stone-900">
           Videos
@@ -423,6 +494,7 @@ export default function AdminVideosPage() {
                 group={group}
                 onDeleteVideo={handleDelete}
                 onToggleDisabled={handleToggleDisabled}
+                onPlayVideo={setLightboxVideo}
               />
             ))}
           </div>
