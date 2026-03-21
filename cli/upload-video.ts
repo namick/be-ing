@@ -189,6 +189,21 @@ async function uploadVideo(
 
   console.log(`  Blob URL: ${blob.url}`);
 
+  // Ensure style and prompt records exist
+  const displayName = titleCase(style.replace(/-/g, " "));
+  const styleId = await client.mutation(api.videos.findOrCreateStyle, {
+    category,
+    slug: style,
+    displayName,
+  });
+
+  const promptId = description
+    ? await client.mutation(api.videos.findOrCreatePrompt, {
+        styleId,
+        promptText: description,
+      })
+    : undefined;
+
   // Create Convex record
   const tags = generateTags(category, title);
   const videoId = await client.mutation(api.videos.createFromUrl, {
@@ -199,6 +214,8 @@ async function uploadVideo(
     category,
     description,
     uploadedBy: "cli-upload",
+    styleId,
+    promptId,
   });
 
   console.log(`  Video record: ${videoId}`);

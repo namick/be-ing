@@ -17,7 +17,8 @@
     "review-book": "tsx cli/review-book.ts",
     "upload-video": "tsx cli/upload-video.ts",
     "sync-to-prod": "tsx cli/sync-to-prod.ts",
-    "test-definitions": "tsx cli/test-definitions.ts"
+    "test-definitions": "tsx cli/test-definitions.ts",
+    "migrate-video-styles": "tsx cli/migrate-video-styles.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.76",
