@@ -205,9 +205,12 @@ export class ClaudeAIProvider implements AIProvider {
    * then falls back to paragraph boundaries (double newlines).
    */
   private preSplitAtNaturalBoundaries(text: string): string[] {
+    // Normalize \r\n to \n so paragraph-boundary splitting works on all platforms
+    const normalized = text.replace(/\r\n/g, "\n");
+
     // Try structural markers: §, numbered sections, Roman numeral headings, etc.
     const structuralPattern = /(?=(?:^|\n)(?:§\s*\d+|CHAPTER\s|BOOK\s|PART\s|SECTION\s|(?:^|\n)[IVXLCDM]+\.\s))/i;
-    let parts = text.split(structuralPattern).filter((p) => p.length > 0);
+    let parts = normalized.split(structuralPattern).filter((p) => p.length > 0);
 
     if (parts.length > 1) {
       console.log(`  [split] Pre-split using structural markers (${parts.length} chunks)`);
@@ -215,7 +218,7 @@ export class ClaudeAIProvider implements AIProvider {
     }
 
     // Fallback: split at paragraph boundaries (double newlines)
-    parts = text.split(/\n\n+/).filter((p) => p.length > 0);
+    parts = normalized.split(/\n\n+/).filter((p) => p.length > 0);
 
     if (parts.length > 1) {
       console.log(`  [split] Pre-split using paragraph boundaries (${parts.length} chunks)`);

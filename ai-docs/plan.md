@@ -4,7 +4,7 @@
 
 **Foundation**: Next.js + Convex + Clerk + Tailwind CSS v4 initialized and building cleanly. Switched from npm to pnpm.
 
-**Schema**: Fully defined with 10 tables — books, chapters, sections, definitions, bookDefinitions, definitionOccurrences, videos, highlights, sharedReadings, collections, processingJobs. Extended with flexible work structures, import provenance, chapter types, and three-layer definitions.
+**Schema**: Fully defined with 12 tables — books, chapters, sections, definitions, bookDefinitions, definitionOccurrences, videoStyles, videoPrompts, videos, highlights, sharedReadings, collections, processingJobs. Extended with flexible work structures, import provenance, chapter types, three-layer definitions, and a three-table video model (styles → prompts → videos) with variety algorithm and disable support.
 
 **Import Pipeline**: [DONE] `pnpm import-book` CLI tool imports from Project Gutenberg (3,500+ philosophy books) via Gutendex API, EPUB, or plain text. AI classifies structure type, generates metadata, detects chapters, and writes to Convex.
 
@@ -92,14 +92,22 @@ definitionOccurrences
 
 **Key insight**: The current app has `def-contingency`, `def-contingency-2`, etc. — same term, different `inContext` explanations. `definitionOccurrences` normalizes this: one `definitions` row for "Contingency", multiple occurrence rows with different `inContext` values per section.
 
-### Video & Social Tables
+### Video Tables (three-table model)
 
 ```
+videoStyles
+  category, slug, displayName
+  Indexes: by_category, by_category_slug
+
+videoPrompts
+  styleId → videoStyles, promptText
+  Index: by_style
+
 videos
-  title, style (e.g. "ground-of-being"), url (Vercel Blob)
-  storageId (optional, admin UI only), category (e.g. "metaphysics")
-  tags[], description (prompt text), durationSeconds, uploadedBy
-  Indexes: by_category, by_style (category + style), search_videos
+  title, style, url (Vercel Blob), category, description, tags[], uploadedBy
+  styleId → videoStyles (optional), promptId → videoPrompts (optional)
+  disabled (optional boolean)
+  Indexes: by_category, by_style, by_style_id, by_prompt, search_videos
 
 highlights
   userId, sectionId → sections
