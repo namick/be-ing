@@ -81,54 +81,116 @@ export const getChapterReading = query({
     }
 
     // 5. Build videoMap: section sectionKey -> video URL
-    // Sections reference a style (e.g. "metaphysics/ground-of-being"),
-    // and we pick a random video from that style for each section.
+    // Uses the variety algorithm: group sections by videoStyle, then
+    // round-robin across all enabled videos for that style (interleaved
+    // across prompts for maximum variety).
     const videoMap: Record<string, string> = {};
-    const styleCache = new Map<string, string[]>();
+
+    // Cache of flat video URL lists per style string
+    const styleUrlCache = new Map<string, string[]>();
+
+    // Helper: build interleaved URL list for a videoStyle string
+    async function getStyleUrls(videoStyle: string): Promise<string[]> {
+      if (styleUrlCache.has(videoStyle)) return styleUrlCache.get(videoStyle)!;
+
+      const [cat, sty] = videoStyle.includes("/")
+        ? videoStyle.split("/", 2)
+        : ["", videoStyle];
+
+      let urls: string[] = [];
+
+      if (cat) {
+        // Try the new videoStyles table first
+        const styleRecord = await ctx.db
+          .query("videoStyles")
+          .withIndex("by_category_slug", (q) =>
+            q.eq("category", cat).eq("slug", sty),
+          )
+          .first();
+
+        if (styleRecord) {
+          // Load all prompts for this style
+          const prompts = await ctx.db
+            .query("videoPrompts")
+            .withIndex("by_style", (q) => q.eq("styleId", styleRecord._id))
+            .collect();
+
+          // For each prompt, load enabled videos
+          const videosByPrompt: string[][] = [];
+          for (const prompt of prompts) {
+            const promptVideos = await ctx.db
+              .query("videos")
+              .withIndex("by_prompt", (q) => q.eq("promptId", prompt._id))
+              .collect();
+            const enabled = promptVideos
+              .filter((vid) => vid.disabled !== true)
+              .map((vid) => vid.url);
+            if (enabled.length > 0) videosByPrompt.push(enabled);
+          }
+
+          // Interleave: prompt0-vid0, prompt1-vid0, prompt2-vid0, prompt0-vid1, ...
+          if (videosByPrompt.length > 0) {
+            const maxLen = Math.max(...videosByPrompt.map((vids) => vids.length));
+            for (let i = 0; i < maxLen; i++) {
+              for (const promptVids of videosByPrompt) {
+                if (i < promptVids.length) {
+                  urls.push(promptVids[i]);
+                }
+              }
+            }
+          }
+        }
+
+        // Fallback: old by_style index on videos table
+        if (urls.length === 0) {
+          const styleVideos = await ctx.db
+            .query("videos")
+            .withIndex("by_style", (q) => q.eq("category", cat).eq("style", sty))
+            .collect();
+          urls = styleVideos
+            .filter((vid) => vid.disabled !== true)
+            .map((vid) => vid.url);
+        }
+      }
+
+      styleUrlCache.set(videoStyle, urls);
+      return urls;
+    }
+
+    // Group sections by videoStyle
+    const styleGroups = new Map<string, typeof sections>();
+    const noStyleSections: typeof sections = [];
 
     for (const section of sections) {
       if (section.videoStyle) {
-        const [cat, sty] = section.videoStyle.includes("/")
-          ? section.videoStyle.split("/", 2)
-          : ["", section.videoStyle];
+        const group = styleGroups.get(section.videoStyle) ?? [];
+        group.push(section);
+        styleGroups.set(section.videoStyle, group);
+      } else {
+        noStyleSections.push(section);
+      }
+    }
 
-        const cacheKey = section.videoStyle;
-        if (!styleCache.has(cacheKey)) {
-          const styleVideos = cat
-            ? await ctx.db
-                .query("videos")
-                .withIndex("by_style", (q) => q.eq("category", cat).eq("style", sty))
-                .collect()
-            : [];
-          styleCache.set(cacheKey, styleVideos.map((v) => v.url));
-        }
-
-        const urls = styleCache.get(cacheKey)!;
-        if (urls.length > 0) {
-          // Deterministic pick based on sectionKey hash
-          let hash = 0;
-          for (let i = 0; i < section.sectionKey.length; i++) {
-            hash = hash * 31 + section.sectionKey.charCodeAt(i);
-          }
-          videoMap[section.sectionKey] = urls[Math.abs(hash) % urls.length];
+    // For each style group: round-robin sections across the flat video list
+    for (const [videoStyle, group] of styleGroups) {
+      const urls = await getStyleUrls(videoStyle);
+      if (urls.length > 0) {
+        for (let i = 0; i < group.length; i++) {
+          videoMap[group[i].sectionKey] = urls[i % urls.length];
         }
       }
     }
 
-    // Fallback: for sections with no videoStyle, pick a random video deterministically
-    const sectionsNeedingFallback = sections.filter(
-      (s) => !videoMap[s.sectionKey],
-    );
-    if (sectionsNeedingFallback.length > 0) {
+    // Sections without videoStyle: round-robin across ALL enabled videos
+    if (noStyleSections.length > 0) {
       const allVideos = await ctx.db.query("videos").collect();
-      if (allVideos.length > 0) {
-        const allUrls = allVideos.map((v) => v.url);
-        for (const section of sectionsNeedingFallback) {
-          let hash = 0;
-          for (let i = 0; i < section.sectionKey.length; i++) {
-            hash = hash * 31 + section.sectionKey.charCodeAt(i);
-          }
-          videoMap[section.sectionKey] = allUrls[Math.abs(hash) % allUrls.length];
+      const allUrls = allVideos
+        .filter((vid) => vid.disabled !== true)
+        .map((vid) => vid.url)
+        .sort(); // Sort by URL for stability
+      if (allUrls.length > 0) {
+        for (let i = 0; i < noStyleSections.length; i++) {
+          videoMap[noStyleSections[i].sectionKey] = allUrls[i % allUrls.length];
         }
       }
     }

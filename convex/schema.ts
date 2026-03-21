@@ -122,19 +122,37 @@ export default defineSchema({
     .index("by_definition", ["definitionId"])
     .index("by_anchor", ["anchorId"]),
 
+  videoStyles: defineTable({
+    category: v.string(),
+    slug: v.string(),
+    displayName: v.string(),
+  })
+    .index("by_category", ["category"])
+    .index("by_category_slug", ["category", "slug"]),
+
+  videoPrompts: defineTable({
+    styleId: v.id("videoStyles"),
+    promptText: v.string(),
+  }).index("by_style", ["styleId"]),
+
   videos: defineTable({
     title: v.string(),
-    style: v.string(), // e.g. "ground-of-being" — groups videos by visual theme
+    style: v.string(), // e.g. "ground-of-being" — kept for backwards compat
     storageId: v.optional(v.id("_storage")),
     url: v.string(),
     tags: v.array(v.string()),
-    category: v.string(), // e.g. "metaphysics"
-    description: v.optional(v.string()), // The prompt text that generated this style
+    category: v.string(), // e.g. "metaphysics" — kept for backwards compat
+    description: v.optional(v.string()), // kept for backwards compat
     durationSeconds: v.optional(v.number()),
     uploadedBy: v.string(),
+    styleId: v.optional(v.id("videoStyles")),
+    promptId: v.optional(v.id("videoPrompts")),
+    disabled: v.optional(v.boolean()),
   })
     .index("by_category", ["category"])
     .index("by_style", ["category", "style"])
+    .index("by_style_id", ["styleId"])
+    .index("by_prompt", ["promptId"])
     .searchIndex("search_videos", {
       searchField: "description",
       filterFields: ["category"],

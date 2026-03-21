@@ -76,6 +76,8 @@ export const createFromUrl = mutation({
     category: v.string(),
     description: v.optional(v.string()),
     uploadedBy: v.string(),
+    styleId: v.optional(v.id("videoStyles")),
+    promptId: v.optional(v.id("videoPrompts")),
   },
   handler: async (ctx, args) => {
     return await ctx.db.insert("videos", {
@@ -86,6 +88,8 @@ export const createFromUrl = mutation({
       category: args.category,
       description: args.description,
       uploadedBy: args.uploadedBy,
+      styleId: args.styleId,
+      promptId: args.promptId,
     });
   },
 });
@@ -133,5 +137,109 @@ export const generateUploadUrl = mutation({
   handler: async (ctx) => {
     await requireAdmin(ctx);
     return await ctx.storage.generateUploadUrl();
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Video styles / prompts system
+// ---------------------------------------------------------------------------
+
+export const findOrCreateStyle = mutation({
+  args: {
+    category: v.string(),
+    slug: v.string(),
+    displayName: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("videoStyles")
+      .withIndex("by_category_slug", (q) =>
+        q.eq("category", args.category).eq("slug", args.slug),
+      )
+      .first();
+    if (existing) return existing._id;
+    return await ctx.db.insert("videoStyles", {
+      category: args.category,
+      slug: args.slug,
+      displayName: args.displayName,
+    });
+  },
+});
+
+export const findOrCreatePrompt = mutation({
+  args: {
+    styleId: v.id("videoStyles"),
+    promptText: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const prompts = await ctx.db
+      .query("videoPrompts")
+      .withIndex("by_style", (q) => q.eq("styleId", args.styleId))
+      .collect();
+    const existing = prompts.find((p) => p.promptText === args.promptText);
+    if (existing) return existing._id;
+    return await ctx.db.insert("videoPrompts", {
+      styleId: args.styleId,
+      promptText: args.promptText,
+    });
+  },
+});
+
+export const backfillReferences = mutation({
+  args: {
+    videoId: v.id("videos"),
+    styleId: v.id("videoStyles"),
+    promptId: v.id("videoPrompts"),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.videoId, {
+      styleId: args.styleId,
+      promptId: args.promptId,
+      disabled: false,
+    });
+  },
+});
+
+export const listStyles = query({
+  args: {},
+  handler: async (ctx) => {
+    const styles = await ctx.db.query("videoStyles").collect();
+    return styles.sort((a, b) => {
+      const catCmp = a.category.localeCompare(b.category);
+      if (catCmp !== 0) return catCmp;
+      return a.slug.localeCompare(b.slug);
+    });
+  },
+});
+
+export const listPromptsForStyle = query({
+  args: { styleId: v.id("videoStyles") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("videoPrompts")
+      .withIndex("by_style", (q) => q.eq("styleId", args.styleId))
+      .collect();
+  },
+});
+
+export const listVideosForPrompt = query({
+  args: { promptId: v.id("videoPrompts") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("videos")
+      .withIndex("by_prompt", (q) => q.eq("promptId", args.promptId))
+      .collect();
+  },
+});
+
+export const toggleDisabled = mutation({
+  args: { videoId: v.id("videos") },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const video = await ctx.db.get(args.videoId);
+    if (!video) throw new Error("Video not found");
+    await ctx.db.patch(args.videoId, {
+      disabled: !video.disabled,
+    });
   },
 });
