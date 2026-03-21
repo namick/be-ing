@@ -178,14 +178,6 @@ async function syncBook(slug: string): Promise<boolean> {
     }
   }
 
-  // Get bookDefinition links
-  const bookDefLinks = await dev.query(api.sync.getBookDefinitionLinks, {
-    bookId: book._id as Id<"books">,
-  });
-  for (const link of bookDefLinks) {
-    allDefinitionIds.add(link.definitionId as string);
-  }
-
   // Get book-scoped definitions
   const bookScopedDefs = await dev.query(api.sync.getBookScopedDefinitions, {
     bookId: book._id as Id<"books">,
@@ -368,31 +360,6 @@ async function syncBook(slug: string): Promise<boolean> {
     console.log(
       `    Ch ${chapter.order}: "${chapter.title}"${typeTag} (${sections.length} sections, ${resolvedOccurrences.length} occurrences)`,
     );
-  }
-
-  // Import bookDefinition links
-  if (bookDefLinks.length > 0) {
-    const links: Array<{
-      definitionId: Id<"definitions">;
-      description: string;
-    }> = [];
-
-    for (const link of bookDefLinks) {
-      const prodDefId = devIdToProdDefId[link.definitionId as string];
-      if (!prodDefId) continue;
-      links.push({
-        definitionId: prodDefId as Id<"definitions">,
-        description: link.description,
-      });
-    }
-
-    if (links.length > 0) {
-      await prod.mutation(api.sync.importBookDefinitions, {
-        bookId: prodBookId as Id<"books">,
-        links,
-      });
-      console.log(`  Book definitions: ${links.length} links created`);
-    }
   }
 
   console.log(`  Synced to prod.`);

@@ -33,15 +33,6 @@ async function main() {
       console.log(`SLUG: ${result.slug}`);
       console.log(`\nGLOBAL DEFINITION:\n${result.description}`);
       if (result.sepUrl) console.log(`\nSEP URL: ${result.sepUrl}`);
-      if (result.bookDefinitions.length > 0) {
-        console.log(
-          `\nBOOK-LEVEL DEFINITIONS (${result.bookDefinitions.length}):`,
-        );
-        for (const bd of result.bookDefinitions) {
-          console.log(`  "${bd.bookTitle}" by ${bd.bookAuthor}:`);
-          console.log(`    ${bd.description}`);
-        }
-      }
       break;
     }
 
@@ -60,9 +51,8 @@ async function main() {
       }
       console.log(`TERMS FOR BOOK (${terms.length}):\n`);
       for (const t of terms) {
-        const bookDefTag = t.hasBookDef ? " [has book-level def]" : "";
         console.log(
-          `  ${t.term} (${t.slug}) — ${t.count} occurrence(s)${bookDefTag}`,
+          `  ${t.term} (${t.slug}) — ${t.count} occurrence(s)`,
         );
       }
       break;
@@ -117,8 +107,6 @@ async function main() {
       const stats = await client.query(api.lookup.getStats, {});
       console.log("DEFINITION STATISTICS:");
       console.log(`  Global definitions: ${stats.totalGlobalDefinitions}`);
-      console.log(`  Book-level definitions: ${stats.totalBookDefinitions}`);
-      console.log(`  Books with definitions: ${stats.booksWithDefinitions}`);
       break;
     }
 

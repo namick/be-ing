@@ -204,7 +204,7 @@ Return JSON:
 };
 
 // ---------------------------------------------------------------------------
-// Definition Generation (pnpm generate-definitions, pnpm generate-book-definitions)
+// Definition Generation (pnpm generate-definitions)
 // ---------------------------------------------------------------------------
 
 export const GENERATE_GLOBAL_DEFINITION: PromptDefinition = {
@@ -265,40 +265,6 @@ An "Independent perfect Being" refers to a concept in philosophy of religion and
 </bad_examples>
 
 Return ONLY the definition text. No JSON, no quotes, no labels.`,
-};
-
-export const ASSESS_BOOK_DEFINITION: PromptDefinition = {
-  id: "assess-book-definition",
-  name: "Assess Book-Level Definition Need",
-  source: "cli/generate-book-definitions.ts",
-  command: "pnpm generate-book-definitions",
-  description:
-    "Assesses whether a term needs a book-level definition based on how the author uses it vs. the global standard meaning. Only generates one if usage differs significantly.",
-  hasTools: false,
-  maxTurns: 1,
-  template: `You are assessing whether the term "{term}" needs a book-level definition for "{bookTitle}" by {authorShortName}.
-
-GLOBAL DEFINITION (the modern standard meaning):
-{globalDescription}
-
-HOW {authorShortName} USES IT IN THIS BOOK (sample in-context definitions):
-{sampleContexts}
-
-A book-level definition is ONLY needed when the author uses the term in a way that is SIGNIFICANTLY different from the modern standard philosophical understanding. This means:
-- The author gives the term a specialized or idiosyncratic meaning
-- The author's historical usage differs meaningfully from how the term is understood today
-- The term has a technical sense in this author's system that isn't captured by the global definition
-
-A book-level definition is NOT needed when:
-- The author uses the term in its standard philosophical sense
-- The difference is merely one of emphasis or rhetorical style
-- The in-context definitions adequately explain the usage without a book-level override
-
-If a book-level definition IS needed, return JSON:
-{{"needed": true, "description": "<2-3 sentences explaining how {authorShortName} specifically uses this term in this book, and how it differs from the standard meaning>"}}
-
-If NOT needed, return JSON:
-{{"needed": false, "reason": "<brief explanation of why the standard definition suffices>"}}`,
 };
 
 // Legacy combined prompt — kept for reference and admin UI display
@@ -528,7 +494,6 @@ export const ALL_PROMPTS: PromptDefinition[] = [
   GENERATE_IN_CONTEXT,
   ANNOTATE_SECTIONS,
   GENERATE_GLOBAL_DEFINITION,
-  ASSESS_BOOK_DEFINITION,
   SUGGEST_VIDEO_MATCHES,
   REVIEW_BOOK,
 ];

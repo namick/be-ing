@@ -120,15 +120,6 @@ export const removeImportedBook = mutation({
       await ctx.db.delete(chapter._id);
     }
 
-    // Delete all bookDefinitions for this book
-    const bookDefs = await ctx.db
-      .query("bookDefinitions")
-      .withIndex("by_book", (q) => q.eq("bookId", bookId))
-      .collect();
-    for (const bd of bookDefs) {
-      await ctx.db.delete(bd._id);
-    }
-
     // Clean up orphaned global definitions
     for (const defId of affectedDefinitionIds) {
       const def = await ctx.db.get(defId);

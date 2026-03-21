@@ -29,7 +29,6 @@ export type DefinitionDraft = {
   term: string;
   slug: string;
   description: string;
-  bookDescription?: string | null;
   type: "text" | "image";
   occurrences: Array<{
     sectionKey: string;

@@ -14,6 +14,160 @@ const statusColors: Record<string, string> = {
   published: "bg-green-100 text-green-700",
 };
 
+function completionColor(value: number, total: number): string {
+  if (total === 0) return "text-stone-400";
+  if (value === total) return "text-green-700";
+  if (value > 0) return "text-amber-600";
+  return "text-red-600";
+}
+
+function StatBadge({
+  label,
+  value,
+  total,
+}: {
+  label: string;
+  value: number;
+  total?: number;
+}) {
+  const color =
+    total !== undefined ? completionColor(value, total) : "text-stone-700";
+
+  return (
+    <div className="text-center">
+      <div className="text-xs text-stone-400">{label}</div>
+      <div className={`text-sm font-medium ${color}`}>
+        {total !== undefined ? `${value}/${total}` : value}
+      </div>
+    </div>
+  );
+}
+
+function BookDetails({ bookId }: { bookId: Id<"books"> }) {
+  const details = useQuery(api.stats.getBookDetails, { bookId });
+
+  if (details === undefined) {
+    return (
+      <div className="border-t border-stone-100 bg-stone-50 px-4 py-3 text-xs text-stone-400">
+        Loading details...
+      </div>
+    );
+  }
+
+  if (!details) return null;
+
+  const { bookSlug, chapters } = details;
+
+  return (
+    <div className="border-t border-stone-100 bg-stone-50 px-4 py-3 text-xs">
+      <div className="space-y-3">
+        {chapters.map((ch) => {
+          const isContent = ch.chapterType === "content";
+          const isCompleted = ch.status === "review" || ch.status === "published";
+          const chapterUrl = `/${bookSlug}/${ch.slug}`;
+
+          return (
+            <div key={ch._id} className="rounded border border-stone-200 bg-white">
+              {/* Chapter header */}
+              <div className="flex items-center gap-2 px-3 py-2">
+                <a
+                  href={chapterUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-w-0 flex-1 truncate font-medium text-stone-800 hover:text-blue-700 hover:underline"
+                >
+                  {ch.title}
+                </a>
+                {!isContent && (
+                  <span className="shrink-0 rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-medium text-stone-400">
+                    {ch.chapterType}
+                  </span>
+                )}
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${statusColors[ch.status] ?? ""}`}
+                >
+                  {ch.status}
+                </span>
+                {isContent && ch.definitionCount > 0 && (
+                  <span
+                    className={`shrink-0 text-[11px] font-medium ${completionColor(ch.definedCount, ch.definitionCount)}`}
+                  >
+                    {ch.definedCount}/{ch.definitionCount} terms
+                  </span>
+                )}
+              </div>
+
+              {/* Sections list */}
+              {isContent && ch.sections.length > 0 && (
+                <div className="border-t border-stone-100">
+                  {ch.sections.map((sec, i) => {
+                    const sectionUrl = `${chapterUrl}#${sec.sectionKey}`;
+                    return (
+                      <div
+                        key={sec._id}
+                        className={`flex items-center gap-2 px-3 py-1.5 ${
+                          i > 0 ? "border-t border-stone-50" : ""
+                        }`}
+                      >
+                        <a
+                          href={sectionUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-w-0 flex-1 truncate text-stone-500 hover:text-blue-600 hover:underline"
+                        >
+                          {sec.title}
+                        </a>
+                        {sec.definitionCount > 0 ? (
+                          <span
+                            className={`shrink-0 tabular-nums ${completionColor(sec.definedCount, sec.definitionCount)}`}
+                          >
+                            {sec.definedCount}/{sec.definitionCount}
+                          </span>
+                        ) : isCompleted ? (
+                          <span className="shrink-0 text-stone-300">
+                            0 terms
+                          </span>
+                        ) : (
+                          <span className="shrink-0 text-stone-300">--</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Non-content chapters: no sections shown */}
+              {!isContent && (
+                <div className="border-t border-stone-100 px-3 py-1.5 text-stone-400 italic">
+                  Supplementary material — not processed
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Legend */}
+      <div className="mt-3 flex gap-4 border-t border-stone-200 pt-2 text-[10px] text-stone-400">
+        <span>
+          <strong className="text-green-700">Green</strong> = complete
+        </span>
+        <span>
+          <strong className="text-amber-600">Amber</strong> = in progress
+        </span>
+        <span>
+          <strong className="text-red-600">Red</strong> = not started
+        </span>
+        <span className="flex-1" />
+        <span>
+          Sections = processed by AI &middot; Definitions = have real
+          descriptions (not stubs)
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function ReviewModal({
   bookId,
   bookTitle,
@@ -96,8 +250,13 @@ function ReviewModal({
 export default function AdminBooksPage() {
   const books = useQuery(api.books.listAll);
   const publishBook = useMutation(api.books.publishBook);
+  const recalculateAll = useMutation(api.stats.recalculateAllBookStats);
   const [publishingId, setPublishingId] = useState<Id<"books"> | null>(null);
   const [reviewBookId, setReviewBookId] = useState<Id<"books"> | null>(null);
+  const [recalculating, setRecalculating] = useState(false);
+  const [expandedBookId, setExpandedBookId] = useState<Id<"books"> | null>(
+    null,
+  );
 
   async function handlePublish(bookId: Id<"books">) {
     setPublishingId(bookId);
@@ -108,20 +267,38 @@ export default function AdminBooksPage() {
     }
   }
 
+  async function handleRecalculateAll() {
+    setRecalculating(true);
+    try {
+      await recalculateAll({});
+    } finally {
+      setRecalculating(false);
+    }
+  }
+
   const reviewBook = books?.find((b) => b._id === reviewBookId);
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-5xl">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold tracking-tight text-stone-900">
           Books
         </h1>
-        <Link
-          href="/admin/books/new"
-          className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-stone-700"
-        >
-          Add Book
-        </Link>
+        <div className="flex gap-2">
+          <button
+            onClick={handleRecalculateAll}
+            disabled={recalculating}
+            className="rounded-md bg-stone-200 px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-300 disabled:opacity-50"
+          >
+            {recalculating ? "Recalculating..." : "Refresh Stats"}
+          </button>
+          <Link
+            href="/admin/books/new"
+            className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-stone-700"
+          >
+            Add Book
+          </Link>
+        </div>
       </div>
 
       {books === undefined && (
@@ -135,83 +312,122 @@ export default function AdminBooksPage() {
       )}
 
       {books && books.length > 0 && (
-        <div className="mt-6 overflow-hidden rounded-lg border border-stone-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-stone-200 bg-stone-50">
-              <tr>
-                <th className="px-4 py-3 font-medium text-stone-600">Title</th>
-                <th className="hidden px-4 py-3 font-medium text-stone-600 sm:table-cell">
-                  Author
-                </th>
-                <th className="hidden px-4 py-3 font-medium text-stone-600 md:table-cell">
-                  Era
-                </th>
-                <th className="hidden px-4 py-3 font-medium text-stone-600 md:table-cell">
-                  Region
-                </th>
-                <th className="px-4 py-3 font-medium text-stone-600">
-                  Status
-                </th>
-                <th className="px-4 py-3 font-medium text-stone-600">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {books.map((book) => (
-                <tr
-                  key={book._id}
-                  className="transition-colors hover:bg-stone-50"
-                >
-                  <td className="px-4 py-3">
-                    <Link
-                      href={`/admin/books/${book._id}`}
-                      className="font-medium text-stone-900 hover:underline"
+        <div className="mt-6 space-y-2">
+          {books.map((book) => {
+            const s = book.stats;
+            const isExpanded = expandedBookId === book._id;
+            const isComplete = s
+              ? s.completedSectionCount === s.sectionCount &&
+                s.definedCount === s.definitionCount &&
+                s.sectionCount > 0
+              : false;
+
+            return (
+              <div
+                key={book._id}
+                className={`overflow-hidden rounded-lg border bg-white transition-colors ${
+                  isComplete
+                    ? "border-green-200"
+                    : "border-stone-200 hover:border-stone-300"
+                }`}
+              >
+                {/* Row 1: Title, status, actions */}
+                <div className="flex items-center gap-3 px-4 py-2.5">
+                  <Link
+                    href={`/admin/books/${book._id}`}
+                    className="min-w-0 flex-1 truncate font-medium text-stone-900 hover:underline"
+                  >
+                    {book.title}
+                  </Link>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${statusColors[book.status] ?? ""}`}
+                  >
+                    {book.status}
+                  </span>
+                  <div className="flex shrink-0 gap-1.5">
+                    <button
+                      onClick={() => setReviewBookId(book._id)}
+                      className="rounded bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600 transition-colors hover:bg-stone-200"
                     >
-                      {book.title}
-                    </Link>
-                  </td>
-                  <td className="hidden px-4 py-3 text-stone-600 sm:table-cell">
-                    {book.author}
-                  </td>
-                  <td className="hidden px-4 py-3 text-stone-500 md:table-cell">
-                    {book.era ?? "-"}
-                  </td>
-                  <td className="hidden px-4 py-3 text-stone-500 md:table-cell">
-                    {book.region ?? "-"}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${statusColors[book.status] ?? ""}`}
-                    >
-                      {book.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex gap-2">
+                      Reviews
+                    </button>
+                    {book.status !== "published" && (
                       <button
-                        onClick={() => setReviewBookId(book._id)}
-                        className="rounded-md bg-stone-200 px-3 py-1 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-300"
+                        onClick={() => handlePublish(book._id)}
+                        disabled={publishingId === book._id}
+                        className="rounded bg-green-600 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-green-500 disabled:opacity-50"
                       >
-                        Reviews
+                        {publishingId === book._id ? "..." : "Publish"}
                       </button>
-                      {book.status !== "published" && (
-                        <button
-                          onClick={() => handlePublish(book._id)}
-                          disabled={publishingId === book._id}
-                          className="rounded-md bg-green-600 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-green-500 disabled:opacity-50"
+                    )}
+                  </div>
+                </div>
+
+                {/* Row 2: Author, metadata, stats */}
+                <div className="flex items-center gap-4 border-t border-stone-100 bg-stone-50/50 px-4 py-2 text-xs">
+                  <span className="min-w-0 shrink-0 text-stone-500">
+                    {book.author}
+                  </span>
+                  {book.era && (
+                    <span className="hidden text-stone-400 sm:inline">
+                      {book.era}
+                    </span>
+                  )}
+                  {book.region && (
+                    <span className="hidden text-stone-400 md:inline">
+                      {book.region}
+                    </span>
+                  )}
+                  <div className="flex-1" />
+                  {s ? (
+                    <div className="flex items-center gap-4">
+                      <StatBadge
+                        label="Chapters"
+                        value={s.completedChapterCount ?? s.contentChapterCount}
+                        total={s.contentChapterCount}
+                      />
+                      <StatBadge
+                        label="Sections"
+                        value={s.completedSectionCount}
+                        total={s.sectionCount}
+                      />
+                      <StatBadge
+                        label="Definitions"
+                        value={s.definedCount}
+                        total={s.definitionCount}
+                      />
+                      <button
+                        onClick={() =>
+                          setExpandedBookId(isExpanded ? null : book._id)
+                        }
+                        className="ml-1 rounded p-0.5 text-stone-400 transition-colors hover:bg-stone-200 hover:text-stone-600"
+                        title={isExpanded ? "Hide details" : "Show details"}
+                      >
+                        <svg
+                          className={`h-4 w-4 transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={2}
                         >
-                          {publishingId === book._id
-                            ? "Publishing..."
-                            : "Publish"}
-                        </button>
-                      )}
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M19 9l-7 7-7-7"
+                          />
+                        </svg>
+                      </button>
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  ) : (
+                    <span className="text-stone-300">no stats</span>
+                  )}
+                </div>
+
+                {/* Expandable detail panel */}
+                {isExpanded && <BookDetails bookId={book._id} />}
+              </div>
+            );
+          })}
         </div>
       )}
 
