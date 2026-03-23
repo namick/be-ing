@@ -25,6 +25,12 @@ const CHAPTER_PATTERNS = [
   // "DIALOGUE I" etc.
   /^DIALOGUE\s+([IVXLCDM]+|\d+)\.?(\s*[.:\-—].*)?$/im,
   /^Dialogue\s+([IVXLCDM]+|\d+)\.?(\s*[.:\-—].*)?$/m,
+  // "QUESTION 1" etc. (e.g. Summa Theologica)
+  /^QUESTION\s+([IVXLCDM]+|\d+)\.?(\s*[.:\-—].*)?$/im,
+  /^Question\s+([IVXLCDM]+|\d+)\.?(\s*[.:\-—].*)?$/m,
+  // "TREATISE ON ..." etc.
+  /^TREATISE\s+(.{3,80})$/im,
+  /^Treatise\s+(.{3,80})$/m,
 ];
 
 /**
