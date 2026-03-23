@@ -88,6 +88,7 @@ html, body {
   position: relative;
   width: 100%;
   height: 100%;
+  background: black;
 }
 
 .video-bg {
@@ -97,7 +98,6 @@ html, body {
   height: 100%;
   object-fit: cover;
   filter: brightness(0.7);
-  transition: opacity 1.5s ease;
 }
 
 .video-overlay-text {

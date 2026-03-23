@@ -1,90 +1,97 @@
 "use client";
 
-import React, { useRef, useEffect, useCallback, useState } from "react";
+import React, { useRef, useEffect, useState } from "react";
 
 const FADE_DURATION = 2.5; // seconds before end to start crossfade
 
 /**
- * Renders two copies of a video and crossfades between them at the loop point
- * so there's no harsh jump when the video restarts.
+ * Renders two copies of a video and crossfades between them at the loop
+ * point so there's no harsh jump when the video restarts.
+ *
+ * The section-level opacity (scroll-driven) is applied to a wrapper div
+ * with a slow CSS transition. The loop crossfade is handled by directly
+ * manipulating video element styles via rAF — no CSS transition, no React
+ * state updates during the fade — so it's perfectly smooth.
  */
 function CrossfadeVideo({ src, opacity }: { src: string; opacity: number }) {
   const videoA = useRef<HTMLVideoElement>(null);
   const videoB = useRef<HTMLVideoElement>(null);
-  const [fadeFactor, setFadeFactor] = useState(1);
-  const [activeSlot, setActiveSlot] = useState<"a" | "b">("a");
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<"a" | "b">("a");
-
-  const handleTimeUpdate = useCallback(() => {
-    const active = activeRef.current === "a" ? videoA.current : videoB.current;
-    const standby = activeRef.current === "a" ? videoB.current : videoA.current;
-    if (!active || !standby) return;
-
-    const timeLeft = active.duration - active.currentTime;
-
-    if (timeLeft <= FADE_DURATION && active.duration > FADE_DURATION * 2) {
-      // Fade out the active video with ease-in-out curve
-      const linear = 1 - timeLeft / FADE_DURATION;
-      const eased = linear * linear * (3 - 2 * linear); // smoothstep
-      setFadeFactor(1 - eased);
-
-      // Start the standby video near the beginning
-      if (standby.paused) {
-        standby.currentTime = 0;
-        standby.play().catch(() => {});
-      }
-    } else if (active.currentTime < 0.1) {
-      // Just looped — swap roles
-      setFadeFactor(1);
-    }
-  }, []);
-
-  const handleEnded = useCallback(() => {
-    const active = activeRef.current === "a" ? videoA.current : videoB.current;
-    const standby = activeRef.current === "a" ? videoB.current : videoA.current;
-    if (!active || !standby) return;
-
-    // Swap: standby becomes active
-    const next = activeRef.current === "a" ? "b" : "a";
-    activeRef.current = next;
-    setActiveSlot(next);
-    setFadeFactor(1);
-
-    // Reset the old active to beginning for next cycle
-    active.currentTime = 0;
-    active.pause();
-  }, []);
+  const fadingRef = useRef(false);
 
   useEffect(() => {
     const a = videoA.current;
-    if (!a) return;
-
-    a.addEventListener("timeupdate", handleTimeUpdate);
-    a.addEventListener("ended", handleEnded);
-    return () => {
-      a.removeEventListener("timeupdate", handleTimeUpdate);
-      a.removeEventListener("ended", handleEnded);
-    };
-  }, [handleTimeUpdate, handleEnded]);
-
-  useEffect(() => {
     const b = videoB.current;
-    if (!b) return;
+    if (!a || !b) return;
 
-    b.addEventListener("timeupdate", handleTimeUpdate);
+    let rafId: number;
+
+    const applyFade = (fadeFactor: number) => {
+      // fadeFactor: 1 = outgoing fully visible, 0 = outgoing gone
+      // Outgoing fades to black, incoming fades from black.
+      // Both go through the black container background — no white bleed.
+      const outgoing = activeRef.current === "a" ? a : b;
+      const incoming = activeRef.current === "a" ? b : a;
+      outgoing.style.opacity = String(fadeFactor);
+      incoming.style.opacity = String(1 - fadeFactor);
+    };
+
+    const tick = () => {
+      const active = activeRef.current === "a" ? a : b;
+      const standby = activeRef.current === "a" ? b : a;
+
+      if (active.duration && !active.paused) {
+        const timeLeft = active.duration - active.currentTime;
+
+        if (timeLeft <= FADE_DURATION && active.duration > FADE_DURATION * 2) {
+          fadingRef.current = true;
+          const linear = 1 - timeLeft / FADE_DURATION;
+          const eased = linear * linear * (3 - 2 * linear); // smoothstep
+          applyFade(1 - eased);
+
+          if (standby.paused) {
+            standby.currentTime = 0;
+            standby.play().catch(() => {});
+          }
+        } else if (fadingRef.current) {
+          // Fade just finished (after swap) — ensure clean state
+          fadingRef.current = false;
+          applyFade(1);
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const handleEnded = () => {
+      const old = activeRef.current === "a" ? a : b;
+      activeRef.current = activeRef.current === "a" ? "b" : "a";
+      applyFade(1);
+      old.currentTime = 0;
+      old.pause();
+    };
+
+    a.addEventListener("ended", handleEnded);
     b.addEventListener("ended", handleEnded);
+    // Set initial state: A visible, B hidden
+    a.style.opacity = "1";
+    b.style.opacity = "0";
+    rafId = requestAnimationFrame(tick);
+
     return () => {
-      b.removeEventListener("timeupdate", handleTimeUpdate);
+      cancelAnimationFrame(rafId);
+      a.removeEventListener("ended", handleEnded);
       b.removeEventListener("ended", handleEnded);
     };
-  }, [handleTimeUpdate, handleEnded]);
-
-  const aIsActive = activeSlot === "a";
-  const aOpacity = aIsActive ? fadeFactor : 1 - fadeFactor;
-  const bOpacity = aIsActive ? 1 - fadeFactor : fadeFactor;
+  }, []);
 
   return (
-    <>
+    <div
+      ref={wrapperRef}
+      className="absolute inset-0"
+      style={{ opacity, transition: "opacity 1.5s ease" }}
+    >
       <video
         ref={videoA}
         src={src}
@@ -92,7 +99,6 @@ function CrossfadeVideo({ src, opacity }: { src: string; opacity: number }) {
         muted
         playsInline
         className="video-bg"
-        style={{ opacity: opacity * aOpacity }}
       />
       <video
         ref={videoB}
@@ -101,9 +107,8 @@ function CrossfadeVideo({ src, opacity }: { src: string; opacity: number }) {
         playsInline
         preload="auto"
         className="video-bg"
-        style={{ opacity: opacity * bOpacity }}
       />
-    </>
+    </div>
   );
 }
 
@@ -136,14 +141,9 @@ export function VideoBackground({
 
   // Render all seen videos — CSS transition handles the section crossfade
   const allSrcs = [...seenSrcs];
-  const hasAnyVideo = allSrcs.some((src) => (videoOpacities.get(src) ?? 0) > 0);
 
   return (
     <div className="video-bg-container">
-      <div
-        className="absolute inset-0 bg-stone-900"
-        style={{ opacity: hasAnyVideo ? 0 : 1 }}
-      />
       {allSrcs.map((src) => (
         <CrossfadeVideo
           key={src}
