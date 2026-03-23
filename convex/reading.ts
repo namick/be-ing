@@ -71,117 +71,126 @@ export const getChapterReading = query({
     }
 
     // 5. Build videoMap: section sectionKey -> video URL
-    // Uses the variety algorithm: group sections by videoStyle, then
-    // round-robin across all enabled videos for that style (interleaved
-    // across prompts for maximum variety).
+    //
+    // Rules:
+    // - Never assign the same video URL twice within a chapter
+    // - For sections with a videoStyle, pick from that style first
+    // - For sections without a videoStyle (or when the style is exhausted),
+    //   pick from any unused video, preferring styles not yet used
+    // - All selection is deterministic via hash of sectionKey, but results
+    //   may change when videos are added or the algorithm is updated
     const videoMap: Record<string, string> = {};
 
-    // Cache of flat video URL lists per style string
-    const styleUrlCache = new Map<string, string[]>();
-
-    // Helper: build interleaved URL list for a videoStyle string
-    async function getStyleUrls(videoStyle: string): Promise<string[]> {
-      if (styleUrlCache.has(videoStyle)) return styleUrlCache.get(videoStyle)!;
-
-      const [cat, sty] = videoStyle.includes("/")
-        ? videoStyle.split("/", 2)
-        : ["", videoStyle];
-
-      let urls: string[] = [];
-
-      if (cat) {
-        // Try the new videoStyles table first
-        const styleRecord = await ctx.db
-          .query("videoStyles")
-          .withIndex("by_category_slug", (q) =>
-            q.eq("category", cat).eq("slug", sty),
-          )
-          .first();
-
-        if (styleRecord) {
-          // Load all prompts for this style
-          const prompts = await ctx.db
-            .query("videoPrompts")
-            .withIndex("by_style", (q) => q.eq("styleId", styleRecord._id))
-            .collect();
-
-          // For each prompt, load enabled videos
-          const videosByPrompt: string[][] = [];
-          for (const prompt of prompts) {
-            const promptVideos = await ctx.db
-              .query("videos")
-              .withIndex("by_prompt", (q) => q.eq("promptId", prompt._id))
-              .collect();
-            const enabled = promptVideos
-              .filter((vid) => vid.disabled !== true)
-              .map((vid) => vid.url);
-            if (enabled.length > 0) videosByPrompt.push(enabled);
-          }
-
-          // Interleave: prompt0-vid0, prompt1-vid0, prompt2-vid0, prompt0-vid1, ...
-          if (videosByPrompt.length > 0) {
-            const maxLen = Math.max(...videosByPrompt.map((vids) => vids.length));
-            for (let i = 0; i < maxLen; i++) {
-              for (const promptVids of videosByPrompt) {
-                if (i < promptVids.length) {
-                  urls.push(promptVids[i]);
-                }
-              }
-            }
-          }
-        }
-
-        // Fallback: old by_style index on videos table
-        if (urls.length === 0) {
-          const styleVideos = await ctx.db
-            .query("videos")
-            .withIndex("by_style", (q) => q.eq("category", cat).eq("style", sty))
-            .collect();
-          urls = styleVideos
-            .filter((vid) => vid.disabled !== true)
-            .map((vid) => vid.url);
-        }
+    // Deterministic hash for a string -> unsigned 32-bit integer
+    function hash(str: string): number {
+      let h = 0x811c9dc5; // FNV offset basis
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 0x01000193); // FNV prime
       }
-
-      styleUrlCache.set(videoStyle, urls);
-      return urls;
+      return h >>> 0;
     }
 
-    // Group sections by videoStyle
-    const styleGroups = new Map<string, typeof sections>();
-    const noStyleSections: typeof sections = [];
+    // Deterministic pick: hash selects an index, then we use that to pick
+    // from a shuffled-by-hash ordering so it feels random but is stable
+    function hashPick<T>(items: T[], seed: string): T {
+      return items[hash(seed) % items.length];
+    }
+
+    // Load all enabled videos grouped by style string (category/slug)
+    // Each entry: { url, style }
+    type VideoEntry = { url: string; style: string };
+    const allVideoEntries: VideoEntry[] = [];
+    const videosByStyle = new Map<string, VideoEntry[]>();
+
+    // Load via videoStyles -> videoPrompts -> videos (new schema)
+    const allStyles = await ctx.db.query("videoStyles").collect();
+    for (const styleRecord of allStyles) {
+      const styleKey = `${styleRecord.category}/${styleRecord.slug}`;
+      const prompts = await ctx.db
+        .query("videoPrompts")
+        .withIndex("by_style", (q) => q.eq("styleId", styleRecord._id))
+        .collect();
+
+      for (const prompt of prompts) {
+        const promptVideos = await ctx.db
+          .query("videos")
+          .withIndex("by_prompt", (q) => q.eq("promptId", prompt._id))
+          .collect();
+        for (const vid of promptVideos) {
+          if (vid.disabled === true) continue;
+          const entry: VideoEntry = { url: vid.url, style: styleKey };
+          allVideoEntries.push(entry);
+          const group = videosByStyle.get(styleKey) ?? [];
+          group.push(entry);
+          videosByStyle.set(styleKey, group);
+        }
+      }
+    }
+
+    // Also pick up any legacy videos not linked through the new schema
+    const allVideosRaw = await ctx.db.query("videos").collect();
+    const knownUrls = new Set(allVideoEntries.map((e) => e.url));
+    for (const vid of allVideosRaw) {
+      if (vid.disabled === true || knownUrls.has(vid.url)) continue;
+      const styleKey =
+        vid.category && vid.style ? `${vid.category}/${vid.style}` : "_legacy";
+      const entry: VideoEntry = { url: vid.url, style: styleKey };
+      allVideoEntries.push(entry);
+      const group = videosByStyle.get(styleKey) ?? [];
+      group.push(entry);
+      videosByStyle.set(styleKey, group);
+    }
+
+    // Track which URLs have been used in this chapter
+    const usedUrls = new Set<string>();
+    // Track how many times each style has been used (for variety on fallback)
+    const styleUsageCount = new Map<string, number>();
 
     for (const section of sections) {
+      const sectionSeed = section.sectionKey;
+      let chosen: VideoEntry | null = null;
+
+      // Step 1: If section has a videoStyle, try to pick from that style
       if (section.videoStyle) {
-        const group = styleGroups.get(section.videoStyle) ?? [];
-        group.push(section);
-        styleGroups.set(section.videoStyle, group);
-      } else {
-        noStyleSections.push(section);
-      }
-    }
-
-    // For each style group: round-robin sections across the flat video list
-    for (const [videoStyle, group] of styleGroups) {
-      const urls = await getStyleUrls(videoStyle);
-      if (urls.length > 0) {
-        for (let i = 0; i < group.length; i++) {
-          videoMap[group[i].sectionKey] = urls[i % urls.length];
+        const styleEntries = videosByStyle.get(section.videoStyle) ?? [];
+        const unused = styleEntries.filter((e) => !usedUrls.has(e.url));
+        if (unused.length > 0) {
+          chosen = hashPick(unused, sectionSeed);
         }
       }
-    }
 
-    // Sections without videoStyle: round-robin across ALL enabled videos
-    if (noStyleSections.length > 0) {
-      const allVideos = await ctx.db.query("videos").collect();
-      const allUrls = allVideos
-        .filter((vid) => vid.disabled !== true)
-        .map((vid) => vid.url)
-        .sort(); // Sort by URL for stability
-      if (allUrls.length > 0) {
-        for (let i = 0; i < noStyleSections.length; i++) {
-          videoMap[noStyleSections[i].sectionKey] = allUrls[i % allUrls.length];
+      // Step 2: Fallback — pick from any unused video, preferring styles
+      // that have been used least (for maximum visual variety)
+      if (!chosen) {
+        const unused = allVideoEntries.filter((e) => !usedUrls.has(e.url));
+        if (unused.length > 0) {
+          // Sort candidates by style usage count (ascending), then hash for
+          // deterministic tie-breaking within the least-used tier
+          const minUsage = Math.min(
+            ...new Set(unused.map((e) => styleUsageCount.get(e.style) ?? 0)),
+          );
+          const leastUsed = unused.filter(
+            (e) => (styleUsageCount.get(e.style) ?? 0) === minUsage,
+          );
+          chosen = hashPick(leastUsed, sectionSeed);
         }
+      }
+
+      // Step 3: All videos exhausted — allow reuse, hash-pick from full pool
+      // (only happens when sections outnumber total available videos)
+      if (!chosen && allVideoEntries.length > 0) {
+        // Reset: pick from the full pool but try to avoid the most recent
+        chosen = hashPick(allVideoEntries, sectionSeed);
+      }
+
+      if (chosen) {
+        videoMap[section.sectionKey] = chosen.url;
+        usedUrls.add(chosen.url);
+        styleUsageCount.set(
+          chosen.style,
+          (styleUsageCount.get(chosen.style) ?? 0) + 1,
+        );
       }
     }
 

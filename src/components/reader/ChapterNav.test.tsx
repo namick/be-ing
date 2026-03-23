@@ -12,29 +12,44 @@ const chapters = [
 ];
 
 describe("ChapterNav", () => {
-  test("renders all chapters as buttons", () => {
+  test("shows current chapter title", () => {
     render(
-      <ChapterNav chapters={chapters} currentChapter="ch1" onSelect={vi.fn()} />
+      <ChapterNav chapters={chapters} currentChapter="ch2" onSelect={vi.fn()} />
     );
-    expect(screen.getByText("Chapter One")).toBeInTheDocument();
     expect(screen.getByText("Chapter Two")).toBeInTheDocument();
-    expect(screen.getByText("Chapter Three")).toBeInTheDocument();
   });
 
-  test("current chapter has active styling", () => {
+  test("prev/next buttons navigate chapters", () => {
+    const onSelect = vi.fn();
+    render(
+      <ChapterNav chapters={chapters} currentChapter="ch2" onSelect={onSelect} />
+    );
+    fireEvent.click(screen.getByLabelText("Previous chapter"));
+    expect(onSelect).toHaveBeenCalledWith("ch1");
+
+    onSelect.mockClear();
+    fireEvent.click(screen.getByLabelText("Next chapter"));
+    expect(onSelect).toHaveBeenCalledWith("ch3");
+  });
+
+  test("prev button disabled on first chapter", () => {
     render(
       <ChapterNav chapters={chapters} currentChapter="ch1" onSelect={vi.fn()} />
     );
-    const activeButton = screen.getByText("Chapter One");
-    expect(activeButton.className).toContain("bg-stone-800");
-    expect(activeButton.className).toContain("text-stone-50");
+    expect(screen.getByLabelText("Previous chapter")).toBeDisabled();
   });
 
-  test("onSelect is called when clicking a chapter", () => {
+  test("expanding shows all chapters and clicking one calls onSelect", () => {
     const onSelect = vi.fn();
     render(
       <ChapterNav chapters={chapters} currentChapter="ch1" onSelect={onSelect} />
     );
+    // Click current chapter button to expand
+    fireEvent.click(screen.getByText("Chapter One"));
+    // All chapters visible in expanded list
+    expect(screen.getByText("Chapter Two")).toBeInTheDocument();
+    expect(screen.getByText("Chapter Three")).toBeInTheDocument();
+    // Click a chapter
     fireEvent.click(screen.getByText("Chapter Two"));
     expect(onSelect).toHaveBeenCalledWith("ch2");
   });

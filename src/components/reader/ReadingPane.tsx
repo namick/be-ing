@@ -167,10 +167,19 @@ export function ReadingPane({
 
   const hasVideos = Object.keys(videoMap).length > 0;
 
-  const videoOpacities = useMemo(
-    () => computeVideoOpacities(sectionRatios, videoMap),
-    [sectionRatios, videoMap]
-  );
+  const videoOpacities = useMemo(() => {
+    const computed = computeVideoOpacities(sectionRatios, videoMap);
+    // If no section ratios yet (initial load), show the first section's video
+    if (computed.size === 0 && sections.length > 0) {
+      for (const section of sections) {
+        const src = videoMap[section.id];
+        if (src) {
+          return new Map([[src, 1]]);
+        }
+      }
+    }
+    return computed;
+  }, [sectionRatios, videoMap, sections]);
 
   return (
     <div
@@ -298,18 +307,19 @@ export function ReadingPane({
           )}
         </div>
       ) : (
-        <div className="order-1 md:order-2 w-full md:w-1/2 pane-content md:h-full bg-white p-8 md:p-12 lg:p-24 flex flex-col items-center justify-center relative transition-all duration-500">
+        <div className="order-1 md:order-2 w-full md:w-1/2 pane-content md:h-full bg-stone-900 p-8 md:p-12 lg:p-24 flex flex-col items-center justify-center relative transition-all duration-500">
           {activeContent ? (
             <SideContent
               item={activeContent}
               activeId={displayId!}
+              dark
             />
           ) : (
             <div className="text-center opacity-40 transition-opacity">
               <h2 className="text-2xl font-bold text-stone-400 mb-2">
                 Context Pane
               </h2>
-              <p className="text-stone-500 text-lg">
+              <p className="text-stone-400 text-lg">
                 Read the text on the left.
                 <br />
                 Definitions, videos, and context will appear here.
