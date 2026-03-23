@@ -8,13 +8,11 @@
  *   pnpm sync-to-prod --book <slug> --replace     Push one book (overwrite if exists)
  *   pnpm sync-to-prod --all                       Push all books (skip existing)
  *   pnpm sync-to-prod --all --replace              Push all books (overwrite existing)
+ *   pnpm sync-to-prod --videos                    Sync video styles, prompts, and videos
  *
  * Required env vars (in .env.local):
  *   NEXT_PUBLIC_CONVEX_URL   Dev deployment URL (already set)
  *   PROD_CONVEX_URL          Prod deployment URL (you need to add this)
- *
- * Note: Videos are not synced — they're referenced by style string, not by ID.
- * Upload videos to prod separately with `pnpm upload-video`.
  */
 
 import * as fs from "fs";
@@ -95,14 +93,16 @@ function getValue(name: string): string | undefined {
 const bookSlug = getValue("--book");
 const all = getFlag("--all");
 const replace = getFlag("--replace");
+const syncVideos = getFlag("--videos");
 
-if (!bookSlug && !all) {
+if (!bookSlug && !all && !syncVideos) {
   console.log(`
 Usage:
   pnpm sync-to-prod --book <slug>              Push one book (skip if exists)
   pnpm sync-to-prod --book <slug> --replace     Push one book (overwrite if exists)
   pnpm sync-to-prod --all                       Push all books (skip existing)
   pnpm sync-to-prod --all --replace              Push all books (overwrite existing)
+  pnpm sync-to-prod --videos                    Sync video styles, prompts, and videos
 
 Environment variables (in .env.local):
   NEXT_PUBLIC_CONVEX_URL   Dev deployment (source)
@@ -367,6 +367,79 @@ async function syncBook(slug: string): Promise<boolean> {
 }
 
 // ---------------------------------------------------------------------------
+// Sync videos (styles, prompts, video records)
+// ---------------------------------------------------------------------------
+
+async function syncVideoData(): Promise<void> {
+  // Load styles from dev
+  const devStyles = await dev.query(api.videos.listStyles);
+  console.log(`  Dev: ${devStyles.length} styles`);
+
+  // Load all videos from dev
+  const devVideos = await dev.query(api.videos.list);
+  console.log(`  Dev: ${devVideos.length} videos`);
+
+  // Check what already exists in prod
+  const prodVideos = await prod.query(api.videos.list);
+  const existingUrls = new Set(prodVideos.map((v: { url: string }) => v.url));
+  console.log(`  Prod: ${prodVideos.length} existing videos`);
+
+  // Create styles in prod (findOrCreate is idempotent)
+  const styleMap = new Map<string, string>(); // dev styleId -> prod styleId
+  for (const s of devStyles) {
+    const prodStyleId = await prod.mutation(api.videos.findOrCreateStyle, {
+      category: s.category,
+      slug: s.slug,
+      displayName: s.displayName,
+    });
+    styleMap.set(s._id, prodStyleId);
+  }
+  console.log(`  Styles synced: ${styleMap.size}`);
+
+  // Create prompts in prod
+  const promptMap = new Map<string, string>(); // dev promptId -> prod promptId
+  for (const s of devStyles) {
+    const prompts = await dev.query(api.videos.listPromptsForStyle, {
+      styleId: s._id as Id<"videoStyles">,
+    });
+    for (const p of prompts) {
+      const prodStyleId = styleMap.get(s._id)!;
+      const prodPromptId = await prod.mutation(api.videos.findOrCreatePrompt, {
+        styleId: prodStyleId as Id<"videoStyles">,
+        promptText: p.promptText,
+      });
+      promptMap.set(p._id, prodPromptId);
+    }
+  }
+  console.log(`  Prompts synced: ${promptMap.size}`);
+
+  // Create video records in prod (skip if URL already exists)
+  let created = 0;
+  let skipped = 0;
+  for (const v of devVideos) {
+    if (existingUrls.has(v.url)) {
+      skipped++;
+      continue;
+    }
+    const prodStyleId = v.styleId ? styleMap.get(v.styleId) : undefined;
+    const prodPromptId = v.promptId ? promptMap.get(v.promptId) : undefined;
+    await prod.mutation(api.videos.createFromUrl, {
+      title: v.title,
+      style: v.style,
+      url: v.url,
+      tags: v.tags,
+      category: v.category,
+      description: v.description,
+      uploadedBy: "cli-upload",
+      styleId: prodStyleId as Id<"videoStyles"> | undefined,
+      promptId: prodPromptId as Id<"videoPrompts"> | undefined,
+    });
+    created++;
+  }
+  console.log(`  Videos: ${created} created, ${skipped} already existed`);
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -375,6 +448,13 @@ async function main() {
   console.log(`  Dev:  ${DEV_URL}`);
   console.log(`  Prod: ${PROD_URL}`);
   if (replace) console.log(`  Mode: replace existing`);
+
+  if (syncVideos) {
+    console.log("\n--- Syncing videos ---");
+    await syncVideoData();
+    console.log("  Done.");
+    if (!bookSlug && !all) return;
+  }
 
   if (bookSlug) {
     const synced = await syncBook(bookSlug);

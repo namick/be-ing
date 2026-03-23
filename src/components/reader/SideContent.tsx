@@ -3,6 +3,22 @@
 import React from "react";
 import type { ContentItem } from "@/types/content";
 
+function toTitleCase(str: string): string {
+  const minorWords = new Set([
+    "a", "an", "the", "and", "but", "or", "nor", "for", "yet", "so",
+    "in", "on", "at", "to", "by", "of", "up", "as", "is", "if",
+  ]);
+  return str
+    .split(" ")
+    .map((word, i) => {
+      if (i === 0 || !minorWords.has(word.toLowerCase())) {
+        return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+      }
+      return word.toLowerCase();
+    })
+    .join(" ");
+}
+
 export function SideContent({
   item,
   activeId,
@@ -29,7 +45,7 @@ export function SideContent({
       <h2
         className={`text-2xl md:text-4xl font-bold mb-3 md:mb-6 tracking-tight ${dark ? "text-white" : "text-stone-900"}`}
       >
-        {item.title}
+        {toTitleCase(item.title)}
       </h2>
       {view === "context" && item.inContext ? (
         <p
