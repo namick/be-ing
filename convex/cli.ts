@@ -28,6 +28,28 @@ export const getChapterForProcessing = query({
   },
 });
 
+/**
+ * Lightweight chapter metadata query (no rawText).
+ * Used when rawText is available from local cache.
+ */
+export const getChapterMetadata = query({
+  args: { chapterId: v.id("chapters") },
+  handler: async (ctx, args) => {
+    const chapter = await ctx.db.get(args.chapterId);
+    if (!chapter) {
+      throw new Error("Chapter not found");
+    }
+    return {
+      _id: chapter._id,
+      bookId: chapter.bookId,
+      title: chapter.title,
+      slug: chapter.slug,
+      status: chapter.status,
+      chapterType: chapter.chapterType ?? "content",
+    };
+  },
+});
+
 // Temporary debug query — remove after auth is working
 export const debugAuth = query({
   args: {},
@@ -133,12 +155,67 @@ export const startProcessing = mutation({
  * Used by the CLI to re-process a chapter that failed or had bad output.
  */
 /**
+ * Get all global definitions in one call (for local caching during processing).
+ */
+export const getAllGlobalDefinitions = query({
+  args: {},
+  handler: async (ctx) => {
+    const allDefs = await ctx.db.query("definitions").collect();
+    return allDefs
+      .filter((d) => d.bookId === undefined)
+      .map((d) => ({
+        slug: d.slug,
+        term: d.term,
+        description: d.description,
+      }));
+  },
+});
+
+/**
+ * Paginated version of getAllGlobalDefinitions for large definition sets.
+ * Returns a page of global definitions starting after the given cursor slug.
+ */
+export const getGlobalDefinitionsPage = query({
+  args: {
+    afterSlug: v.optional(v.string()),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const pageSize = args.limit ?? 4000;
+    const allDefs = await ctx.db.query("definitions").collect();
+    const globalDefs = allDefs
+      .filter((d) => d.bookId === undefined)
+      .map((d) => ({
+        slug: d.slug,
+        term: d.term,
+        description: d.description,
+      }));
+
+    // Sort by slug for stable pagination
+    globalDefs.sort((a, b) => a.slug.localeCompare(b.slug));
+
+    let startIdx = 0;
+    if (args.afterSlug) {
+      const idx = globalDefs.findIndex((d) => d.slug === args.afterSlug);
+      if (idx >= 0) startIdx = idx + 1;
+    }
+
+    const page = globalDefs.slice(startIdx, startIdx + pageSize);
+    const hasMore = startIdx + pageSize < globalDefs.length;
+    const lastSlug = page.length > 0 ? page[page.length - 1].slug : undefined;
+
+    return { definitions: page, hasMore, lastSlug, total: globalDefs.length };
+  },
+});
+
+/**
  * Get all global definition stubs — definitions where description equals the term name
  * (placeholder set during chapter processing). These need real definitions generated.
  */
 export const getStubDefinitions = query({
   args: {},
   handler: async (ctx) => {
+    // Full scan is acceptable here — runs once per generate-definitions invocation
     const allDefs = await ctx.db.query("definitions").collect();
     return allDefs
       .filter((d) => d.bookId === undefined && d.description === d.term)

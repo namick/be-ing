@@ -75,14 +75,15 @@ export const getBookTerms = query({
 export const searchDefinitions = query({
   args: { searchQuery: v.string() },
   handler: async (ctx, args) => {
-    const allDefs = await ctx.db.query("definitions").collect();
-
-    const lowerQuery = args.searchQuery.toLowerCase();
-    return allDefs
-      .filter(
-        (d) =>
-          d.bookId === undefined && d.term.toLowerCase().includes(lowerQuery),
+    const results = await ctx.db
+      .query("definitions")
+      .withSearchIndex("search_definitions", (q) =>
+        q.search("term", args.searchQuery),
       )
+      .take(40);
+
+    return results
+      .filter((d) => d.bookId === undefined)
       .slice(0, 20)
       .map((d) => ({
         term: d.term,

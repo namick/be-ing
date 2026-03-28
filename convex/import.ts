@@ -141,8 +141,9 @@ export const removeImportedBook = mutation({
 export const checkBookExists = query({
   args: { sourceId: v.string() },
   handler: async (ctx, args) => {
-    // Check if we've already imported this book
-    const books = await ctx.db.query("books").collect();
-    return books.find((b) => b.sourceId === args.sourceId) ?? null;
+    return await ctx.db
+      .query("books")
+      .withIndex("by_sourceId", (q) => q.eq("sourceId", args.sourceId))
+      .first();
   },
 });

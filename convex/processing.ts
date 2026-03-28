@@ -151,8 +151,115 @@ export const saveSectionsFromSplit = mutation({
 });
 
 /**
+ * Create section stubs (metadata only, no content) during the split step.
+ * Content is written later by finalizeAnnotations after all windows are processed.
+ * Returns a map of sectionKey -> sectionId.
+ */
+export const createSectionStubs = mutation({
+  args: {
+    chapterId: v.id("chapters"),
+    sections: v.array(
+      v.object({
+        sectionKey: v.string(),
+        title: v.string(),
+        description: v.string(),
+        order: v.number(),
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const sectionKeyToId: Record<string, string> = {};
+    for (const s of args.sections) {
+      const sectionId = await ctx.db.insert("sections", {
+        chapterId: args.chapterId,
+        sectionKey: s.sectionKey,
+        title: s.title,
+        description: s.description,
+        markdownContent: "",  // placeholder — filled by finalizeAnnotations
+        order: s.order,
+      });
+      sectionKeyToId[s.sectionKey] = sectionId;
+    }
+    return sectionKeyToId;
+  },
+});
+
+/**
+ * Write all annotated section content and definitions in one call.
+ * Called once after all sliding windows are processed.
+ * Replaces per-window saveAnnotationResults for reduced bandwidth.
+ */
+export const finalizeAnnotations = mutation({
+  args: {
+    chapterId: v.id("chapters"),
+    bookId: v.id("books"),
+    sectionKeyToId: v.record(v.string(), v.string()),
+    annotatedSections: v.array(
+      v.object({
+        sectionKey: v.string(),
+        markdownContent: v.string(),
+      }),
+    ),
+    definitions: v.array(
+      v.object({
+        term: v.string(),
+        slug: v.string(),
+        description: v.string(),
+        type: v.union(v.literal("text"), v.literal("image")),
+        occurrences: v.array(
+          v.object({
+            sectionKey: v.string(),
+            inContext: v.string(),
+            anchorId: v.string(),
+          }),
+        ),
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const book = await ctx.db.get(args.bookId);
+    const isPublic = book?.visibility === "public";
+
+    // Write all annotated section content
+    for (const as of args.annotatedSections) {
+      const sectionId = args.sectionKeyToId[as.sectionKey] as Id<"sections"> | undefined;
+      if (sectionId) {
+        await ctx.db.patch(sectionId, { markdownContent: as.markdownContent });
+      }
+    }
+
+    // Find or create all definitions and their occurrences
+    for (const def of args.definitions) {
+      const definitionId = await findOrCreateDefinition(
+        ctx,
+        def,
+        isPublic ? undefined : args.bookId,
+      );
+
+      for (const occ of def.occurrences) {
+        const sectionId = args.sectionKeyToId[occ.sectionKey] as Id<"sections"> | undefined;
+        if (sectionId) {
+          await ctx.db.insert("definitionOccurrences", {
+            definitionId,
+            sectionId,
+            inContext: occ.inContext,
+            anchorId: occ.anchorId,
+          });
+        }
+      }
+    }
+
+    // Recalculate book stats once (not per window)
+    await ctx.scheduler.runAfter(0, internal.stats.recalculateBookStatsInternal, {
+      bookId: args.bookId,
+    });
+  },
+});
+
+/**
  * Save annotation results: update section markdownContent with definition links,
  * and create/reuse definitions + occurrences.
+ * @deprecated Use createSectionStubs + finalizeAnnotations instead for reduced bandwidth.
  */
 export const saveAnnotationResults = mutation({
   args: {
@@ -214,10 +321,7 @@ export const saveAnnotationResults = mutation({
       }
     }
 
-    // Recalculate book stats after each annotation window
-    await ctx.scheduler.runAfter(0, internal.stats.recalculateBookStatsInternal, {
-      bookId: args.bookId,
-    });
+    // Stats recalculation deferred to finalizeProcessing (runs once per chapter, not per window)
   },
 });
 

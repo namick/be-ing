@@ -14,6 +14,7 @@ import {
   type GutenbergBook,
 } from "./lib/gutendex";
 import type { ParsedBook, ParsedChapter } from "./lib/types";
+import { writeChapterText } from "./lib/cache";
 import {
   detectStructure,
   restructureChapters,
@@ -558,6 +559,8 @@ async function importBook(): Promise<void> {
       rawText: ch.content,
       chapterType: type,
     });
+    // Cache rawText locally to avoid re-downloading during processing
+    writeChapterText(chapterId as string, ch.content);
     chapterIds.push({ title: ch.title, id: chapterId as string, type });
     const typeTag = type !== "content" ? ` [${type}]` : "";
     console.log(`  Chapter ${ch.order}: "${ch.title}"${typeTag} -> ${chapterId}`);
