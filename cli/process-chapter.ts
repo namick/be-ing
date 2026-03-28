@@ -7,6 +7,13 @@ import type { Id } from "../convex/_generated/dataModel";
 import { splitTextAtBoundaries } from "./lib/split-text";
 import { computeWindows } from "./lib/sliding-window";
 import { verifyLinks } from "./lib/verify-links";
+import {
+  readChapterText,
+  readDefinitionCache,
+  writeDefinitionCache,
+  appendDefinitions,
+  type CachedDefinition,
+} from "./lib/cache";
 
 const CONVEX_URL = process.env.NEXT_PUBLIC_CONVEX_URL;
 if (!CONVEX_URL) {
@@ -24,11 +31,22 @@ const TARGET_SIZE = 3;    // process 3 sections per window (fewer calls, amortiz
 async function processChapter(chapterId: string) {
   const typedChapterId = chapterId as Id<"chapters">;
 
-  // 1. Fetch chapter data and book info
+  // 1. Fetch chapter data and book info (use local cache for rawText when available)
   console.log(`Fetching chapter: ${chapterId}`);
-  const chapter = await client.query(api.cli.getChapterForProcessing, {
-    chapterId: typedChapterId,
-  });
+  const cachedText = readChapterText(chapterId);
+  let chapter: { _id: typeof typedChapterId; bookId: Id<"books">; title: string; slug: string; rawText: string; status: string; chapterType: string };
+  if (cachedText) {
+    console.log("  Using cached rawText (local file)");
+    const meta = await client.query(api.cli.getChapterMetadata, {
+      chapterId: typedChapterId,
+    });
+    chapter = { ...meta, rawText: cachedText };
+  } else {
+    console.log("  Cache miss — fetching rawText from Convex");
+    chapter = await client.query(api.cli.getChapterForProcessing, {
+      chapterId: typedChapterId,
+    });
+  }
   console.log(`  Title: "${chapter.title}"`);
   console.log(`  Chapter type: ${chapter.chapterType}`);
   console.log(`  Raw text length: ${chapter.rawText.length} characters`);
@@ -47,6 +65,32 @@ async function processChapter(chapterId: string) {
   }
   const authorName = book.author;
   console.log(`  Author: "${authorName}"`);
+
+  // Load global definitions cache (used for AI context in window loop)
+  let definitionCache: CachedDefinition[];
+  const cached = readDefinitionCache();
+  if (cached) {
+    console.log(`  Using cached definitions (${cached.length} global definitions)`);
+    definitionCache = cached;
+  } else {
+    console.log("  Definition cache miss — fetching from Convex (paginated)");
+    const allDefs: CachedDefinition[] = [];
+    let afterSlug: string | undefined;
+    let hasMore = true;
+    while (hasMore) {
+      const page = await client.query(api.cli.getGlobalDefinitionsPage, {
+        afterSlug,
+        limit: 4000,
+      });
+      allDefs.push(...page.definitions);
+      hasMore = page.hasMore;
+      afterSlug = page.lastSlug;
+      console.log(`    Fetched ${allDefs.length}/${page.total} definitions...`);
+    }
+    definitionCache = allDefs;
+    writeDefinitionCache(definitionCache);
+    console.log(`  Cached ${definitionCache.length} global definitions`);
+  }
 
   // 2. Reset if already processed (re-run scenario)
   if (chapter.status !== "draft") {
@@ -81,19 +125,18 @@ async function processChapter(chapterId: string) {
       console.log(`    - ${s.sectionKey}: "${s.title}" (${s.content.length} chars)`);
     }
 
-    // Save sections to Convex (markdownContent = raw text slice for now)
-    console.log("\n  Saving sections to Convex...");
-    const sectionKeyToId = await client.mutation(api.processing.saveSectionsFromSplit, {
+    // Create section stubs in Convex (metadata only, no content — saves bandwidth)
+    console.log("\n  Creating section stubs in Convex...");
+    const sectionKeyToId = await client.mutation(api.processing.createSectionStubs, {
       chapterId: typedChapterId,
       sections: sections.map((s) => ({
         sectionKey: s.sectionKey,
         title: s.title,
         description: s.description,
-        markdownContent: s.content,  // Raw text — will be annotated later
         order: s.order,
       })),
     });
-    console.log(`  Saved ${Object.keys(sectionKeyToId).length} sections`);
+    console.log(`  Created ${Object.keys(sectionKeyToId).length} section stubs`);
 
     // =========================================================================
     // Step 2: Annotate & Define (sliding window)
@@ -116,19 +159,13 @@ async function processChapter(chapterId: string) {
       console.log(`\n  Window ${winIdx + 1}/${windows.length}: ${window.sections.length} sections, ${window.targetSectionKeys.length} targets`);
       console.log(`    Targets: ${window.targetSectionKeys.join(", ")}`);
 
-      // Collect term slugs we might want to look up (from previous windows' definitions)
-      const knownSlugs = allDefinitions.map((d) => d.slug);
-
-      // Batch lookup existing global definitions
-      let existingDefs: Array<{ slug: string; term: string; description: string }> = [];
-      if (knownSlugs.length > 0) {
-        const batchResults = await client.query(api.lookup.batchGetGlobalDefinitions, {
-          slugs: knownSlugs,
-        });
-        existingDefs = batchResults
-          .filter((r): r is NonNullable<typeof r> => r !== null)
-          .map((r) => ({ slug: r.slug, term: r.term, description: r.description }));
-        console.log(`    Pre-fetched ${existingDefs.length} existing definitions for context`);
+      // Look up existing definitions from local cache (no Convex round-trip)
+      const knownSlugs = new Set(allDefinitions.map((d) => d.slug));
+      const existingDefs = definitionCache
+        .filter((d) => knownSlugs.has(d.slug))
+        .map((d) => ({ slug: d.slug, term: d.term, description: d.description }));
+      if (existingDefs.length > 0) {
+        console.log(`    ${existingDefs.length} existing definitions from cache for context`);
       }
 
       // Call AI to annotate and define
@@ -143,7 +180,7 @@ async function processChapter(chapterId: string) {
       console.log(`    Found ${result.terms.length} terms, ${result.definitions.length} definitions`);
       console.log(`    Annotated ${result.annotatedSections.length} sections`);
 
-      // Accumulate results
+      // Accumulate results locally (no per-window Convex writes)
       allAnnotatedSections.push(...result.annotatedSections);
       allDefinitions.push(...result.definitions.map((d) => ({
         term: d.term,
@@ -152,22 +189,32 @@ async function processChapter(chapterId: string) {
         type: d.type,
         occurrences: d.occurrences,
       })));
-
-      // Save this window's annotations incrementally
-      await client.mutation(api.processing.saveAnnotationResults, {
-        chapterId: typedChapterId,
-        bookId: chapter.bookId,
-        sectionKeyToId,
-        annotatedSections: result.annotatedSections,
-        definitions: result.definitions.map((d) => ({
-          term: d.term,
-          slug: d.slug,
-          description: d.description,
-          type: d.type,
-          occurrences: d.occurrences,
-        })),
-      });
     }
+
+    // Write all annotations + definitions to Convex in one call
+    console.log("\n  Saving all annotations to Convex...");
+    await client.mutation(api.processing.finalizeAnnotations, {
+      chapterId: typedChapterId,
+      bookId: chapter.bookId,
+      sectionKeyToId,
+      annotatedSections: allAnnotatedSections,
+      definitions: allDefinitions.map((d) => ({
+        term: d.term,
+        slug: d.slug,
+        description: d.description,
+        type: d.type,
+        occurrences: d.occurrences,
+      })),
+    });
+    console.log(`  Saved ${allAnnotatedSections.length} sections, ${allDefinitions.length} definitions`);
+
+    // Update local definition cache with newly created definitions
+    const newDefs = allDefinitions.map((d) => ({
+      slug: d.slug,
+      term: d.term,
+      description: d.description,
+    }));
+    appendDefinitions(newDefs);
 
     // Verify definition links
     console.log("\nVerifying definition links...");
@@ -323,13 +370,17 @@ if (!chapterId) {
 }
 
 if (videosOnly) {
-  matchVideosOnly(chapterId).catch((error) => {
-    console.error("Unexpected error:", error);
-    process.exit(1);
-  });
+  matchVideosOnly(chapterId)
+    .then(() => process.exit(0))
+    .catch((error) => {
+      console.error("Unexpected error:", error);
+      process.exit(1);
+    });
 } else {
-  processChapter(chapterId).catch((error) => {
-    console.error("Unexpected error:", error);
-    process.exit(1);
-  });
+  processChapter(chapterId)
+    .then(() => process.exit(0))
+    .catch((error) => {
+      console.error("Unexpected error:", error);
+      process.exit(1);
+    });
 }

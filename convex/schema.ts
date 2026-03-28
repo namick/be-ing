@@ -56,6 +56,7 @@ export default defineSchema({
     .index("by_slug", ["slug"])
     .index("by_owner", ["ownerId"])
     .index("by_visibility_status", ["visibility", "status"])
+    .index("by_sourceId", ["sourceId"])
     .searchIndex("search_books", {
       searchField: "title",
       filterFields: ["visibility", "status", "era", "region", "school"],

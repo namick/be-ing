@@ -43,6 +43,9 @@ yarn-error.log*
 # downloaded books for local import testing
 /books/
 
+# local processing cache (rawText, definitions)
+/.cache/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
