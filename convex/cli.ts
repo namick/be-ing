@@ -287,6 +287,21 @@ export const updateChapterRawText = mutation({
   },
 });
 
+export const updateChapterStatus = mutation({
+  args: {
+    chapterId: v.id("chapters"),
+    status: v.union(
+      v.literal("draft"),
+      v.literal("processing"),
+      v.literal("review"),
+      v.literal("published"),
+    ),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.chapterId, { status: args.status });
+  },
+});
+
 export const updateChapterType = mutation({
   args: {
     chapterId: v.id("chapters"),
