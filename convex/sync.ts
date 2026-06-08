@@ -139,7 +139,7 @@ export const deleteChapterCascade = mutation({
   },
 });
 
-/** Delete book-level data: book-scoped definitions, book record. */
+/** Delete book-scoped data: book-scoped definitions and the book record. */
 export const deleteBookMeta = mutation({
   args: { slug: v.string() },
   handler: async (ctx, { slug }) => {
@@ -361,4 +361,3 @@ export const importChapter = mutation({
     return chapterId;
   },
 });
-

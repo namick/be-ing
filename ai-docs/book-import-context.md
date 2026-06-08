@@ -159,7 +159,7 @@ pnpm review-book j579n2qeg23mv4w1srs5d256mx8321aw
 Query the definition database. Useful for inspecting what's been created.
 
 ```bash
-# Look up a specific term's global + book-level definitions
+# Look up a specific term's global definition and occurrences
 pnpm lookup definition ontology
 
 # Batch lookup multiple terms at once (faster than individual lookups)
