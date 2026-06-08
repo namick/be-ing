@@ -38,35 +38,7 @@ export const getById = query({
   },
 });
 
-// Admin UI upload: uses Convex storage
-export const create = mutation({
-  args: {
-    title: v.string(),
-    style: v.string(),
-    storageId: v.id("_storage"),
-    tags: v.array(v.string()),
-    category: v.string(),
-    description: v.optional(v.string()),
-    uploadedBy: v.string(),
-  },
-  handler: async (ctx, args) => {
-    await requireAdmin(ctx);
-    const url = await ctx.storage.getUrl(args.storageId);
-    if (!url) throw new Error("Failed to get storage URL");
-    return await ctx.db.insert("videos", {
-      title: args.title,
-      style: args.style,
-      storageId: args.storageId,
-      url,
-      tags: args.tags,
-      category: args.category,
-      description: args.description,
-      uploadedBy: args.uploadedBy,
-    });
-  },
-});
-
-// CLI upload: uses Vercel Blob URL directly (no Convex storage)
+// CLI upload: uses Vercel Blob URL directly (no Convex file upload)
 export const createFromUrl = mutation({
   args: {
     title: v.string(),
@@ -129,14 +101,6 @@ export const remove = mutation({
     }
     await ctx.db.delete(args.videoId);
     return args.videoId;
-  },
-});
-
-export const generateUploadUrl = mutation({
-  args: {},
-  handler: async (ctx) => {
-    await requireAdmin(ctx);
-    return await ctx.storage.generateUploadUrl();
   },
 });
 

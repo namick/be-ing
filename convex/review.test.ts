@@ -1,10 +1,22 @@
 import { convexTest } from "convex-test";
-import { expect, test, describe } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 
 const modules = import.meta.glob("./**/*.ts");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function drainScheduledFunctions(t: ReturnType<typeof convexTest>) {
+  await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+}
 
 /** Helper to create a book, chapter, process it, and land in "review" status */
 async function setupReviewState(t: ReturnType<typeof convexTest>) {
@@ -84,6 +96,7 @@ async function setupReviewState(t: ReturnType<typeof convexTest>) {
       },
     ],
   });
+  await drainScheduledFunctions(t);
 
   return { bookId, chapterId: chapterId!, jobId, asAdmin };
 }

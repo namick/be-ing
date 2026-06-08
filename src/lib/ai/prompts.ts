@@ -432,15 +432,14 @@ export const REVIEW_BOOK: PromptDefinition = {
   source: "cli/review-book.ts",
   command: "pnpm review-book",
   description:
-    "Reviews all definitions for a processed book, checking for accuracy, consistency, bias, missing book-level definitions, and accessibility.",
+    "Reviews all definitions for a processed book, checking global definition accuracy, consistency, bias, in-context usage coverage, and accessibility.",
   hasTools: true,
   maxTurns: 20,
   template: `You are reviewing the definitions for the book "{title}" by {author} on a philosophy reading platform.
 
-This platform has three layers of definitions:
+This platform has two layers of definitions:
 1. GLOBAL: A neutral, modern, commonly-understood definition. Should be accessible to an 8th grader but respected by college students. Must NOT be biased toward any specific author.
-2. BOOK-LEVEL: How this specific author uses the term in this specific book. Only needed when the author's usage differs from the modern standard.
-3. IN-CONTEXT: What the author means in a specific passage (not shown here — we're reviewing the first two layers).
+2. IN-CONTEXT: What the author means in a specific passage. These live on definition occurrences and should capture author-specific or passage-specific usage without polluting the global definition.
 
 You can look up full definition details with:
   npx tsx cli/lib/lookup.ts definition <slug>
@@ -452,8 +451,8 @@ Review the following definitions for:
 1. ACCURACY: Are the global definitions correct and neutral?
 2. CONSISTENCY: Are they consistent across the book? Does the same concept get described the same way?
 3. BIAS: Are any global definitions biased toward this specific author rather than being truly global?
-4. MISSING BOOK-LEVEL: Should any terms have a book-level definition that currently don't?
-5. UNNECESSARY BOOK-LEVEL: Do any terms have a book-level definition that isn't needed (author uses the standard meaning)?
+4. USAGE COVERAGE: Do any terms need closer inspection because the author's usage may require stronger in-context explanations?
+5. TERM SELECTION: Are any important philosophical terms missing, or are any selected terms too ordinary to define?
 6. ACCESSIBILITY: Would an 8th grader understand the global definitions?
 
 TERMS TO REVIEW:

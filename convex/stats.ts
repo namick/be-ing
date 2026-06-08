@@ -6,7 +6,7 @@ import { internal } from "./_generated/api";
 
 /**
  * Recalculate cached stats for a single book.
- * Updates per-section definitionCount/definedCount and the book-level stats object.
+ * Updates per-section definitionCount/definedCount and the book aggregate stats object.
  */
 async function recalculate(ctx: MutationCtx, bookId: Id<"books">) {
   const book = await ctx.db.get(bookId);
@@ -73,7 +73,7 @@ async function recalculate(ctx: MutationCtx, bookId: Id<"books">) {
     }
   }
 
-  // Count book-level definition stats
+  // Count aggregate definition stats for the book
   let definedCount = 0;
   for (const defId of allDefinitionIds) {
     const def = await ctx.db.get(defId);

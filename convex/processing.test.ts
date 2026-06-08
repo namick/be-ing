@@ -1,10 +1,22 @@
 import { convexTest } from "convex-test";
-import { expect, test, describe } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 
 const modules = import.meta.glob("./**/*.ts");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function drainScheduledFunctions(t: ReturnType<typeof convexTest>) {
+  await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+}
 
 /** Helper to create a book and chapter for processing tests */
 async function setupBookAndChapter(t: ReturnType<typeof convexTest>) {
@@ -121,6 +133,7 @@ describe("saveProcessingResults", () => {
         },
       ],
     });
+    await drainScheduledFunctions(t);
 
     // Verify sections were created
     const sections = await t.query(api.sections.listByChapter, { chapterId });
@@ -187,6 +200,7 @@ describe("approveChapter", () => {
       ],
       definitions: [],
     });
+    await drainScheduledFunctions(t);
 
     // Now chapter should be in "review" status
     await t.run(async (ctx) => {
@@ -242,6 +256,7 @@ describe("rejectChapter", () => {
         },
       ],
     });
+    await drainScheduledFunctions(t);
 
     // Verify content exists before rejection
     const sectionsBefore = await t.query(api.sections.listByChapter, {
