@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../../convex/_generated/api";
@@ -461,12 +460,6 @@ export default function AdminVideosPage() {
         <h1 className="text-2xl font-bold tracking-tight text-stone-900">
           Videos
         </h1>
-        <Link
-          href="/admin/videos/upload"
-          className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-stone-700"
-        >
-          Upload Video
-        </Link>
       </div>
 
       {videos === undefined && (

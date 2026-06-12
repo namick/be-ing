@@ -267,9 +267,9 @@ export class ClaudeAIProvider implements AIProvider {
    *   in-context definition (2-3 sentences). ~5-10s each. Session-cached.
    * Final call (annotate): Adds [term](#def-slug) links. ~30-60s. Session-cached.
    *
-   * Global and book-level definitions are NOT generated here — they're a
-   * separate batch job. This pipeline only creates stub definition records
-   * and fills in the in-context text per occurrence.
+   * Global definition descriptions are NOT generated here — they're a separate
+   * batch job. This pipeline only creates stub definition records and fills in
+   * the in-context text per occurrence.
    */
   async annotateAndDefine(
     sections: SectionContent[],

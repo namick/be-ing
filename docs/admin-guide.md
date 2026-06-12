@@ -16,6 +16,7 @@ AI processing is done locally via a CLI tool that uses your Claude subscription 
 
 - The dev servers running (`pnpm convex dev` + `pnpm dev`)
 - [Claude Code](https://claude.com/claude-code) installed and authenticated with your Claude subscription
+- `BLOB_READ_WRITE_TOKEN` set in `.env.local` if you plan to upload videos
 - Signed in to the app at http://localhost:3000
 - Admin role configured (see below)
 
@@ -47,20 +48,21 @@ Go to **Clerk Dashboard > Users**, click on your user, scroll to **Public metada
 
 Any user with `role: "admin"` in their public metadata can access the admin area. Users without this role will be redirected to the home page if they try to visit `/admin`.
 
-## Step 1: Upload Videos (Optional, Do First)
+## Step 1: Upload Videos (Optional, CLI Only)
 
 The AI pipeline can match ambient background videos to book sections by theme. Upload videos before processing chapters so the AI has a library to match against.
 
-1. Go to **http://localhost:3000/admin/videos**
-2. Click **Upload Video**
-3. Fill in:
-   - **Video file**: `.mp4` format
-   - **Title**: Descriptive name (e.g., "Ocean waves at sunset")
-   - **Description**: Mood and visual content — the AI reads this for matching
-   - **Tags**: Comma-separated thematic tags (e.g., `nature, contemplation, water, calm`)
-4. Click upload and wait for the three-step process to complete
+Video files are uploaded with the CLI to Vercel Blob. Convex stores metadata only, which keeps dev and production deployments pointing at the same permanent video URLs.
 
-Tags and descriptions are how the AI decides which video fits which section, so be descriptive about the mood and themes.
+```bash
+pnpm upload-video --dir ./videos
+pnpm upload-video --file ./videos/metaphysics/01-the-ground-of-being/clip.mp4 --category metaphysics
+pnpm upload-video --list
+```
+
+Use the `videos/<category>/<style-folder>/prompt.txt` convention when bulk uploading. The CLI derives the category, style, title, and description from that folder structure.
+
+The admin video page at **http://localhost:3000/admin/videos** is for previewing, disabling, and deleting existing video records. It is not an upload surface anymore.
 
 ## Step 2: Create a Book
 
@@ -118,7 +120,7 @@ Example:
 pnpm process-chapter k57abc123def456
 ```
 
-The CLI will print progress as it goes through 4 steps:
+The CLI will print progress as it goes through 3 steps:
 
 ```
 Fetching chapter: k57abc123def456
@@ -128,27 +130,21 @@ Fetching chapter: k57abc123def456
 Starting processing job...
   Job ID: m89xyz...
 
-Step 1/4: Splitting into sections...
+Step 1/3: Splitting into sections...
   Found 8 sections
     - wonder-intro: "The Experience of Wonder"
     - being-itself: "Being Itself"
     ...
 
-Step 2/4: Identifying terms...
+Step 2/3: Identifying terms and generating in-context definitions...
   Found 23 terms
     - Contingency (contingency) in wonder-intro
     - Esse (esse) in being-itself
     ...
 
-Step 3/4: Generating definitions...
-  Generated 23 definitions
-    - Contingency: 2 occurrence(s)
-    - Esse: 1 occurrence(s)
-    ...
-
-Step 4/4: Matching videos...
-  Video library has 12 videos
-    - wonder-intro -> vid123 (confidence: 0.85)
+Step 3/3: Matching videos...
+  Video library has 12 styles
+    - wonder-intro -> metaphysics/ground-of-being (confidence: 0.85)
     ...
 
 Saving results to Convex...
@@ -156,12 +152,20 @@ Saving results to Convex...
 Processing complete! Chapter is now in 'review' status.
 ```
 
+Chapter processing creates global definition stubs and detailed in-context explanations. After processing one chapter or a batch of chapters, fill any new global definition stubs:
+
+```bash
+pnpm generate-definitions
+```
+
+That command writes the neutral, reusable global descriptions for terms created during chapter processing.
+
 ### Configuration
 
 | Environment Variable | Default | Description |
 |---|---|---|
 | `CLAUDE_CODE_PATH` | `claude` | Path to the Claude Code executable |
-| `CLAUDE_MODEL` | `sonnet` | Model to use (`haiku`, `sonnet`, `opus`) |
+| `CLAUDE_MODEL` | `opus` | Model to use (`haiku`, `sonnet`, `opus`) |
 
 These are optional. The defaults work if Claude Code is installed normally.
 
@@ -169,13 +173,11 @@ These are optional. The defaults work if Claude Code is installed normally.
 
 1. **Splits into sections**: Identifies natural topic breaks and generates a section key, title, description, and markdown content for each. Definition links are embedded as `[term](#def-slug)` in the markdown.
 
-2. **Identifies terms**: Finds philosophical terms, proper nouns, and advanced vocabulary that would benefit from definitions.
+2. **Identifies terms and generates in-context definitions**: Finds philosophical terms, proper nouns, and advanced vocabulary that would benefit from definitions. For each occurrence, it writes a short explanation of what the author means in that specific passage.
 
-3. **Generates definitions**: For each term, writes:
-   - A general definition (150-250 words) accessible to non-specialists
-   - An in-context explanation (50-100 words) for each section where the term appears, specific to how the author uses it in that passage
+3. **Creates global definition stubs**: Reuses an existing global definition when the term is already known, or creates a stub for `pnpm generate-definitions` to fill later. Global definitions are neutral and shared across books.
 
-4. **Matches videos**: Pairs each section with the best-fitting ambient video from your library based on thematic relevance and mood.
+4. **Matches videos**: Pairs each section with the best-fitting ambient video style from your library based on thematic relevance and mood. The reader chooses an enabled video from that style at render time.
 
 ## Step 5: Review
 
@@ -224,15 +226,23 @@ When importing a large book with many chapters:
    pnpm process-chapter <chapter3-id>
    ```
 
-3. **Use `haiku` for drafts, `sonnet` for final** — if you want to quickly test the pipeline on a chapter, process it with the faster/cheaper model first:
+3. **Use `sonnet` or `haiku` for drafts, `opus` for final** — if you want to quickly test the pipeline on a chapter, process it with a faster model first:
    ```bash
    CLAUDE_MODEL=haiku pnpm process-chapter <chapterId>
    ```
-   Then reject and re-process with `sonnet` for the final version.
+   Then reject and re-process with the default `opus` model for the final version.
 
-4. **Review in batches** — process several chapters, then review them all at once. The review UI lets you edit inline without leaving the page.
+4. **Generate global definitions after each batch**:
+   ```bash
+   pnpm generate-definitions
+   ```
 
-5. **Upload videos before processing** — the AI can only match videos that are already in the library. Upload your full video collection before running the chapter processor.
+5. **Review in batches** — process several chapters, generate global definitions, then review the book:
+   ```bash
+   pnpm review-book <bookId>
+   ```
+
+6. **Upload videos before processing** — the AI can only match video styles that are already in the library. Upload your full video collection before running the chapter processor.
 
 ## Collections
 

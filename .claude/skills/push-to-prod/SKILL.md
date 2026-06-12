@@ -29,6 +29,9 @@ pnpm sync-to-prod --all
 
 # Push all books, replacing existing
 pnpm sync-to-prod --all --replace
+
+# Sync video styles, prompts, and URL-backed video records
+pnpm sync-to-prod --videos
 ```
 
 ## What gets synced
@@ -40,12 +43,11 @@ For each book, the script exports and imports the full data graph:
 - **Sections** -- markdownContent, sectionKey, videoStyle
 - **Global definitions** -- upserted by slug (shared across books, updated if changed)
 - **Book-scoped definitions** -- created fresh (private to the book)
-- **BookDefinition links** -- per-book descriptions of how an author uses a term
 - **Definition occurrences** -- in-context snippets with anchor IDs
 
 ## What is NOT synced
 
-- **Videos** -- referenced by style string, not ID. Upload separately with `pnpm upload-video`
+- **Raw video files** -- upload to Vercel Blob with `pnpm upload-video`; `pnpm sync-to-prod --videos` syncs the Convex metadata records that point to those Blob URLs
 - **Highlights and shared readings** -- user-generated content
 - **Collections** -- curated groupings (manage in prod separately)
 - **Processing jobs** -- ephemeral status tracking
