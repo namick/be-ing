@@ -7,6 +7,13 @@ import { useMutation, useAction } from "convex/react";
 import { api } from "../../../../../../../convex/_generated/api";
 import { Id } from "../../../../../../../convex/_generated/dataModel";
 
+const backLinkClass =
+  "font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-muted transition-colors hover:text-ink";
+const labelClass =
+  "block font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-muted";
+const inputClass =
+  "mt-2 block w-full rounded border border-line bg-sheet px-3 py-2 font-serif text-[0.9375rem] text-ink placeholder:text-ink-faint focus:border-line-strong focus:outline-none";
+
 function slugify(text: string): string {
   return text
     .toLowerCase()
@@ -83,40 +90,35 @@ export default function NewChapterPage({
   if (createdChapterId) {
     return (
       <div>
-        <Link
-          href={`/my-books/${bookId}`}
-          className="text-sm text-stone-500 transition-colors hover:text-stone-900"
-        >
-          &larr; Back to Book
+        <Link href={`/my-books/${bookId}`} className={backLinkClass}>
+          &larr; Back to book
         </Link>
 
-        <div className="mt-8 rounded-lg border border-green-200 bg-green-50 p-6">
-          <h2 className="text-lg font-semibold text-green-900">
-            Chapter created successfully
+        <div className="mt-8 rounded-md border border-line bg-sheet p-6">
+          <p className="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-laurel">
+            Chapter created
+          </p>
+          <h2 className="mt-3 font-serif text-xl font-medium tracking-tight text-ink">
+            &ldquo;{title}&rdquo; is on the shelf.
           </h2>
-          <p className="mt-2 text-sm text-green-700">
-            &ldquo;{title}&rdquo; has been added as a draft chapter. It can now
-            be processed with AI to generate sections, definitions, and video
-            suggestions.
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-muted">
+            It was added as a draft chapter. Process it now to generate
+            sections, definitions, and video suggestions — or come back to it
+            later.
           </p>
 
-          {error && (
-            <p className="mt-3 text-sm text-red-600">{error}</p>
-          )}
+          {error && <p className="mt-3 text-sm text-rubric">{error}</p>}
 
-          <div className="mt-4 flex gap-3">
+          <div className="mt-6 flex flex-wrap gap-3">
             <button
               onClick={handleProcessNow}
               disabled={processingNow}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+              className="btn btn-primary disabled:cursor-default disabled:opacity-50"
             >
-              {processingNow ? "Processing..." : "Process with AI Now"}
+              {processingNow ? "Processing…" : "Process now"}
             </button>
-            <Link
-              href={`/my-books/${bookId}`}
-              className="rounded-md border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50"
-            >
-              Process Later
+            <Link href={`/my-books/${bookId}`} className="btn btn-outline">
+              Process later
             </Link>
           </div>
         </div>
@@ -126,24 +128,21 @@ export default function NewChapterPage({
 
   return (
     <div>
-      <Link
-        href={`/my-books/${bookId}`}
-        className="text-sm text-stone-500 transition-colors hover:text-stone-900"
-      >
-        &larr; Back to Book
+      <Link href={`/my-books/${bookId}`} className={backLinkClass}>
+        &larr; Back to book
       </Link>
 
-      <h1 className="mt-4 text-2xl font-bold tracking-tight text-stone-900">
-        Add a Chapter
+      <p className="eyebrow mt-6">
+        <span className="text-rubric">¶</span> New chapter
+      </p>
+      <h1 className="mt-3 font-serif text-3xl font-medium tracking-tight text-ink">
+        Add a chapter
       </h1>
 
-      <form onSubmit={handleSubmit} className="mt-8 space-y-5">
-        <div className="flex gap-4">
-          <div className="flex-1">
-            <label
-              htmlFor="title"
-              className="block text-sm font-medium text-stone-700"
-            >
+      <form onSubmit={handleSubmit} className="mt-8 space-y-6">
+        <div className="flex flex-wrap gap-4">
+          <div className="min-w-0 flex-1 basis-56">
+            <label htmlFor="title" className={labelClass}>
               Title
             </label>
             <input
@@ -151,20 +150,17 @@ export default function NewChapterPage({
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
+              className={inputClass}
               placeholder="Book I: Justice in the City"
             />
             {slug && (
-              <p className="mt-1 text-xs text-stone-400">
-                Slug: <span className="font-mono">{slug}</span>
+              <p className="mt-2 font-mono text-[0.625rem] tracking-[0.08em] text-ink-faint">
+                slug: {slug}
               </p>
             )}
           </div>
           <div className="w-24">
-            <label
-              htmlFor="order"
-              className="block text-sm font-medium text-stone-700"
-            >
+            <label htmlFor="order" className={labelClass}>
               Order
             </label>
             <input
@@ -173,44 +169,42 @@ export default function NewChapterPage({
               min={1}
               value={order}
               onChange={(e) => setOrder(parseInt(e.target.value) || 1)}
-              className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
+              className={inputClass}
             />
           </div>
         </div>
 
         <div>
-          <label
-            htmlFor="rawText"
-            className="block text-sm font-medium text-stone-700"
-          >
-            Chapter Text
+          <label htmlFor="rawText" className={labelClass}>
+            Chapter text
           </label>
-          <p className="mt-0.5 text-xs text-stone-400">
-            Paste the raw chapter text. It will be processed into sections later.
+          <p className="mt-1.5 text-xs leading-relaxed text-ink-faint">
+            Paste the raw chapter text. It will be split into sections when
+            processed.
           </p>
           <textarea
             id="rawText"
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
             rows={20}
-            className="mt-2 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 font-mono text-sm text-stone-900 shadow-sm focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
-            placeholder="Paste the full chapter text here..."
+            className="mt-2 block w-full rounded border border-line bg-sheet px-3 py-2 font-mono text-xs leading-relaxed text-ink placeholder:text-ink-faint focus:border-line-strong focus:outline-none"
+            placeholder="Paste the full chapter text here&hellip;"
           />
           {rawText && (
-            <p className="mt-1 text-xs text-stone-400">
+            <p className="mt-2 font-mono text-[0.625rem] tracking-[0.08em] text-ink-faint">
               {rawText.length.toLocaleString()} characters
             </p>
           )}
         </div>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-rubric">{error}</p>}
 
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-md bg-stone-900 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-stone-800 disabled:opacity-50"
+          className="btn btn-primary disabled:cursor-default disabled:opacity-50"
         >
-          {submitting ? "Adding..." : "Add Chapter"}
+          {submitting ? "Adding…" : "Add chapter"}
         </button>
       </form>
     </div>

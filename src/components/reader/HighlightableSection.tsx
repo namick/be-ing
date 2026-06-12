@@ -225,7 +225,7 @@ export function HighlightableSection({
       {/* Active highlight note tooltip */}
       {activeHighlight && activeHighlight.note && (
         <div
-          className="absolute z-40 bg-white rounded-lg shadow-lg border border-stone-200 p-3 max-w-xs"
+          className="absolute z-40 bg-sheet rounded-md shadow-lg border border-line p-3 max-w-xs"
           style={{ top: 0, left: 0 }}
           ref={(el) => {
             if (!el) return;
@@ -246,20 +246,20 @@ export function HighlightableSection({
           }}
         >
           <div className="flex justify-between items-start gap-2">
-            <p className="text-sm text-stone-700 font-sans">
+            <p className="font-serif text-sm leading-relaxed text-ink">
               {activeHighlight.note}
             </p>
-            <div className="flex gap-1 flex-shrink-0">
+            <div className="flex gap-2 flex-shrink-0">
               {isAuthenticated && (
                 <button
-                  className="text-red-400 hover:text-red-600 text-xs cursor-pointer font-sans"
+                  className="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-rubric hover:text-rubric-bright cursor-pointer transition-colors"
                   onClick={() => handleRemoveHighlight(activeHighlight._id)}
                 >
                   Remove
                 </button>
               )}
               <button
-                className="text-stone-400 hover:text-stone-600 text-xs cursor-pointer flex-shrink-0 font-sans"
+                className="font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-faint hover:text-ink cursor-pointer flex-shrink-0 transition-colors"
                 onClick={() => setActiveHighlight(null)}
               >
                 x

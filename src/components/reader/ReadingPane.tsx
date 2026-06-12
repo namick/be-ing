@@ -181,13 +181,13 @@ export function ReadingPane({
 
   return (
     <div
-      className="flex flex-col md:flex-row h-dvh bg-stone-50 text-stone-800 font-serif overflow-hidden selection:bg-stone-300"
+      className="flex flex-col md:flex-row h-dvh bg-paper text-ink font-serif overflow-hidden"
       style={{ "--pane-split": topPaneRatio } as React.CSSProperties}
     >
       {/* Text Pane */}
       <div
         ref={scrollContainerRef}
-        className="order-3 md:order-1 w-full md:w-1/2 pane-text md:h-full overflow-y-auto px-6 py-6 md:px-20 md:py-24 lg:px-32 text-lg md:text-2xl leading-relaxed md:leading-loose md:border-r border-stone-200 hide-scrollbar scroll-smooth relative"
+        className="order-3 md:order-1 w-full md:w-1/2 pane-text md:h-full overflow-y-auto px-6 py-6 md:px-20 md:py-24 lg:px-32 text-[1.0625rem] md:text-lg leading-[1.8] md:border-r border-line hide-scrollbar scroll-smooth relative"
       >
         <div className="max-w-prose mx-auto mb-8 md:mb-16">
           <ChapterNav
@@ -227,12 +227,12 @@ export function ReadingPane({
               );
             })
           ) : (
-            <div className="text-center text-stone-400 py-24">
+            <div className="text-center text-ink-faint py-24">
               <p className="text-2xl italic">Coming soon</p>
             </div>
           )}
 
-          <div className="py-16 border-t border-stone-200 mt-16">
+          <div className="py-16 border-t border-line mt-16">
             <ChapterNav
               chapters={chapters}
               currentChapter={currentChapter}
@@ -258,7 +258,7 @@ export function ReadingPane({
             }
           />
           {activeId != null && activeContent && (
-            <div className="absolute inset-0 z-20 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 pt-12 md:hidden">
+            <div className="absolute inset-0 z-20 bg-night/40 backdrop-blur-sm flex items-center justify-center p-4 pt-12 md:hidden">
               <SideContent
                 item={activeContent}
                 activeId={activeId}
@@ -268,7 +268,7 @@ export function ReadingPane({
             </div>
           )}
           {activeId != null && activeContent && (
-            <div className="absolute inset-0 z-20 bg-black/40 backdrop-blur-sm items-center justify-center p-12 lg:p-24 hidden md:flex">
+            <div className="absolute inset-0 z-20 bg-night/40 backdrop-blur-sm items-center justify-center p-12 lg:p-24 hidden md:flex">
               <SideContent
                 item={activeContent}
                 activeId={activeId}
@@ -278,22 +278,22 @@ export function ReadingPane({
           )}
           {activeId != null && (
             <div className="absolute top-3 left-0 right-0 z-30 flex items-center justify-center px-3 md:hidden">
-              <div className="flex bg-black/30 backdrop-blur-md rounded-full p-0.5 text-xs font-sans">
+              <div className="flex bg-night/50 backdrop-blur-md rounded p-0.5 font-mono text-[0.6875rem] uppercase tracking-[0.1em]">
                 <button
-                  className={`px-3 py-1.5 rounded-full transition-all cursor-pointer ${contentView === "context" ? "bg-white/20 text-white" : "text-white/50"}`}
+                  className={`px-3 py-1.5 rounded transition-all cursor-pointer ${contentView === "context" ? "bg-paper/20 text-paper" : "text-paper/50"}`}
                   onClick={() => setContentView("context")}
                 >
                   Context
                 </button>
                 <button
-                  className={`px-3 py-1.5 rounded-full transition-all cursor-pointer ${contentView === "definition" ? "bg-white/20 text-white" : "text-white/50"}`}
+                  className={`px-3 py-1.5 rounded transition-all cursor-pointer ${contentView === "definition" ? "bg-paper/20 text-paper" : "text-paper/50"}`}
                   onClick={() => setContentView("definition")}
                 >
                   Definition
                 </button>
               </div>
               <button
-                className="absolute right-3 flex items-center justify-center w-7 h-7 rounded-full bg-black/30 backdrop-blur-md text-white/60 active:bg-white/20 cursor-pointer text-sm font-sans"
+                className="absolute right-3 flex items-center justify-center w-7 h-7 rounded bg-night/50 backdrop-blur-md text-paper/70 active:bg-paper/20 cursor-pointer text-sm font-mono"
                 onClick={() => {
                   setActiveId(null);
                   defScrollOrigin.current = null;
@@ -305,7 +305,7 @@ export function ReadingPane({
           )}
         </div>
       ) : (
-        <div className="order-1 md:order-2 w-full md:w-1/2 pane-content md:h-full bg-stone-900 p-8 md:p-12 lg:p-24 flex flex-col items-center justify-center relative transition-all duration-500">
+        <div className="order-1 md:order-2 w-full md:w-1/2 pane-content md:h-full bg-night p-8 md:p-12 lg:p-24 flex flex-col items-center justify-center relative transition-all duration-500">
           {activeContent ? (
             <SideContent
               item={activeContent}
@@ -314,10 +314,10 @@ export function ReadingPane({
             />
           ) : (
             <div className="text-center opacity-40 transition-opacity">
-              <h2 className="text-2xl font-bold text-stone-400 mb-2">
-                Context Pane
+              <h2 className="font-mono text-xs uppercase tracking-[0.16em] text-paper mb-3">
+                <span className="text-rubric-bright">&#8251;</span> Gloss
               </h2>
-              <p className="text-stone-400 text-lg">
+              <p className="text-paper/80 text-base leading-relaxed">
                 Read the text on the left.
                 <br />
                 Definitions, videos, and context will appear here.

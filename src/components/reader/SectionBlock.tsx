@@ -186,7 +186,7 @@ export function SectionBlock({
   return (
     <div ref={ref} id={section.id} data-section-id={section.id} className="section-block">
       {sectionTitle && (
-        <h3 className="text-sm font-sans uppercase tracking-[0.2em] text-stone-400 mb-6">
+        <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-ink-faint mb-6">
           {sectionTitle}
         </h3>
       )}

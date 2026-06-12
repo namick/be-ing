@@ -9,11 +9,14 @@ import { SectionReview } from "../../../../../../../components/review/SectionRev
 import type { SectionData } from "../../../../../../../components/review/SectionReview";
 import { ProcessingStatus } from "../../../../../../../components/review/ProcessingStatus";
 
-const statusColors: Record<string, string> = {
-  draft: "bg-stone-100 text-stone-600",
-  processing: "bg-blue-100 text-blue-700",
-  review: "bg-amber-50 text-amber-700",
-  published: "bg-green-50 text-green-700",
+const backLinkClass =
+  "font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-muted transition-colors hover:text-ink";
+
+const STATUS_TONE: Record<string, string> = {
+  draft: "text-ink-faint",
+  processing: "text-rubric",
+  review: "text-ink-muted",
+  published: "text-laurel",
 };
 
 export default function UserChapterReviewPage({
@@ -56,13 +59,12 @@ export default function UserChapterReviewPage({
   if (myBook === undefined || reviewData === undefined) {
     return (
       <div>
-        <Link
-          href={`/my-books/${bookId}`}
-          className="text-sm text-stone-500 transition-colors hover:text-stone-900"
-        >
-          &larr; Back to Book
+        <Link href={`/my-books/${bookId}`} className={backLinkClass}>
+          &larr; Back to book
         </Link>
-        <p className="mt-8 text-sm text-stone-500">Loading review data...</p>
+        <p className="mt-8 font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-faint">
+          Loading review&hellip;
+        </p>
       </div>
     );
   }
@@ -71,13 +73,10 @@ export default function UserChapterReviewPage({
   if (myBook === null) {
     return (
       <div>
-        <Link
-          href="/my-books"
-          className="text-sm text-stone-500 transition-colors hover:text-stone-900"
-        >
-          &larr; Back to My Books
+        <Link href="/my-books" className={backLinkClass}>
+          &larr; Back to my books
         </Link>
-        <p className="mt-8 text-stone-500">
+        <p className="mt-8 text-ink-muted">
           Book not found or you don&apos;t have access.
         </p>
       </div>
@@ -87,13 +86,10 @@ export default function UserChapterReviewPage({
   if (reviewData === null) {
     return (
       <div>
-        <Link
-          href={`/my-books/${bookId}`}
-          className="text-sm text-stone-500 transition-colors hover:text-stone-900"
-        >
-          &larr; Back to Book
+        <Link href={`/my-books/${bookId}`} className={backLinkClass}>
+          &larr; Back to book
         </Link>
-        <p className="mt-8 text-sm text-stone-500">Chapter not found.</p>
+        <p className="mt-8 text-sm text-ink-muted">Chapter not found.</p>
       </div>
     );
   }
@@ -198,21 +194,18 @@ export default function UserChapterReviewPage({
     <div>
       {/* Navigation */}
       <div className="mb-6">
-        <Link
-          href={`/my-books/${bookId}`}
-          className="text-sm text-stone-500 transition-colors hover:text-stone-900"
-        >
-          &larr; Back to Book
+        <Link href={`/my-books/${bookId}`} className={backLinkClass}>
+          &larr; Back to book
         </Link>
       </div>
 
       {/* Error */}
       {actionError && (
-        <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {actionError}
+        <div className="mb-4 flex flex-wrap items-baseline gap-3 rounded-md border border-line-strong bg-sheet px-4 py-3 text-sm text-rubric">
+          <span className="min-w-0 flex-1">{actionError}</span>
           <button
             onClick={() => setActionError("")}
-            className="ml-2 text-red-500 hover:text-red-700"
+            className="font-mono text-[0.625rem] uppercase tracking-[0.12em] text-ink-muted transition-colors hover:text-ink"
           >
             Dismiss
           </button>
@@ -220,18 +213,20 @@ export default function UserChapterReviewPage({
       )}
 
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-xl font-bold tracking-tight text-stone-900">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-serif text-2xl font-medium tracking-tight text-ink">
             {chapter.title}
           </h1>
-          <p className="mt-0.5 text-sm text-stone-500">
-            Review AI-generated content
+          <p className="mt-1 text-sm text-ink-muted">
+            Review the AI-generated gloss
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span
-            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusColors[chapter.status] ?? ""}`}
+            className={`inline-flex items-center rounded border border-line px-2 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.12em] ${
+              STATUS_TONE[chapter.status] ?? "text-ink-faint"
+            }`}
           >
             {chapter.status}
           </span>
@@ -240,22 +235,22 @@ export default function UserChapterReviewPage({
               <button
                 onClick={handleApprove}
                 disabled={approving}
-                className="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+                className="btn btn-primary disabled:cursor-default disabled:opacity-50"
               >
-                {approving ? "Approving..." : "Approve & Publish"}
+                {approving ? "Approving…" : "Approve & publish"}
               </button>
               {confirmingReject ? (
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-2">
                   <button
                     onClick={handleReject}
                     disabled={rejecting}
-                    className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                    className="inline-flex items-center rounded border border-rubric px-4 py-2 font-mono text-[0.8125rem] uppercase tracking-[0.1em] text-rubric transition-colors hover:text-rubric-bright disabled:cursor-default disabled:opacity-50"
                   >
-                    {rejecting ? "Rejecting..." : "Confirm Reject"}
+                    {rejecting ? "Rejecting…" : "Confirm reject"}
                   </button>
                   <button
                     onClick={() => setConfirmingReject(false)}
-                    className="rounded-md border border-stone-300 px-3 py-2 text-sm font-medium text-stone-600 hover:bg-stone-50"
+                    className="btn btn-outline"
                   >
                     Cancel
                   </button>
@@ -263,9 +258,9 @@ export default function UserChapterReviewPage({
               ) : (
                 <button
                   onClick={handleReject}
-                  className="rounded-md border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+                  className="inline-flex items-center rounded border border-line-strong px-4 py-2 font-mono text-[0.8125rem] uppercase tracking-[0.1em] text-rubric transition-colors hover:border-rubric"
                 >
-                  Reject & Re-process
+                  Reject & re-process
                 </button>
               )}
             </>
@@ -285,8 +280,8 @@ export default function UserChapterReviewPage({
 
       {/* Published state */}
       {chapter.status === "published" && (
-        <div className="mt-6 rounded-lg border border-green-200 bg-green-50 p-4">
-          <p className="text-sm text-green-800">
+        <div className="mt-6 rounded-md border border-line bg-sheet p-4">
+          <p className="text-sm text-laurel">
             This chapter has been approved and published.
           </p>
         </div>
@@ -294,9 +289,9 @@ export default function UserChapterReviewPage({
 
       {/* Draft state */}
       {chapter.status === "draft" && (
-        <div className="mt-6 rounded-lg border border-stone-200 bg-stone-50 p-4">
-          <p className="text-sm text-stone-600">
-            This chapter is in draft status. Start processing to generate
+        <div className="mt-6 rounded-md border border-line bg-vellum/60 p-4">
+          <p className="text-sm text-ink-muted">
+            This chapter is still a draft. Start processing to generate
             content for review.
           </p>
         </div>
@@ -304,10 +299,10 @@ export default function UserChapterReviewPage({
 
       {/* Review content */}
       {(isReview || chapter.status === "published") && sections.length > 0 && (
-        <div className="mt-6 space-y-4">
-          <h2 className="text-sm font-semibold text-stone-700">
-            Sections ({sections.length})
-          </h2>
+        <div className="mt-8 space-y-4">
+          <p className="eyebrow">
+            <span className="text-rubric">¶</span> Sections ({sections.length})
+          </p>
           {sections.map((section) => (
             <SectionReview
               key={section._id}
@@ -324,8 +319,8 @@ export default function UserChapterReviewPage({
 
       {(isReview || chapter.status === "published") &&
         sections.length === 0 && (
-          <div className="mt-6 rounded-lg border border-stone-200 bg-stone-50 p-4">
-            <p className="text-sm text-stone-600">
+          <div className="mt-8 rounded-md border border-line bg-vellum/60 p-4">
+            <p className="text-sm text-ink-muted">
               No sections found. The processing may not have generated any
               content.
             </p>

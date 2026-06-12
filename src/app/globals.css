@@ -1,9 +1,155 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
-html, body {
+/* ---------------------------------------------------------------------------
+   Be-ing design tokens — "a critical edition for the web"
+   Paper ground, blue-black ink, rubric red reserved for the gloss apparatus.
+   See ai-docs/design.md before changing anything here.
+--------------------------------------------------------------------------- */
+
+@theme {
+  --color-paper: #faf7f0;
+  --color-sheet: #fffdf7;
+  --color-vellum: #f1ecdf;
+  --color-ink: #20222b;
+  --color-ink-muted: #5d6070;
+  --color-ink-faint: #9094a3;
+  --color-line: #e5dfd0;
+  --color-line-strong: #cdc6b4;
+  --color-rubric: #a03123;
+  --color-rubric-bright: #c2452f;
+  --color-night: #14151c;
+  --color-night-soft: #1f212b;
+  --color-laurel: #586e54;
+
+  --font-serif: var(--font-literata), "Iowan Old Style", Georgia, serif;
+  --font-mono: var(--font-geist-mono), "SFMono-Regular", Menlo, monospace;
+}
+
+html,
+body {
   overscroll-behavior: none;
 }
+
+::selection {
+  background: rgba(160, 49, 35, 0.16);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-rubric);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Apparatus voice                                                     */
+/* ------------------------------------------------------------------ */
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--color-ink-muted);
+}
+
+/* Glossed term — the signature mark. A rubricated word with a gloss. */
+.gloss-term {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 0.0625em;
+  border-bottom: 2px solid rgba(160, 49, 35, 0.4);
+  background: transparent;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.gloss-term:hover,
+.gloss-term[data-active="true"] {
+  border-bottom-color: var(--color-rubric);
+  background: rgba(160, 49, 35, 0.08);
+}
+
+/* Staggered "rubrication" on load — terms take their red ink in sequence. */
+@keyframes rubricate {
+  from {
+    border-bottom-color: transparent;
+  }
+  to {
+    border-bottom-color: rgba(160, 49, 35, 0.4);
+  }
+}
+
+.gloss-term[data-rubricate] {
+  animation: rubricate 0.6s ease both;
+  animation-delay: calc(0.45s + var(--rubricate-i, 0) * 0.25s);
+}
+
+/* ------------------------------------------------------------------ */
+/* Buttons                                                             */
+/* ------------------------------------------------------------------ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 0.625rem 1.25rem;
+  border-radius: 0.25rem;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.btn-primary {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-paper);
+}
+
+.btn-primary:hover {
+  background: var(--color-night);
+}
+
+.btn-outline {
+  border-color: var(--color-line-strong);
+  color: var(--color-ink);
+}
+
+.btn-outline:hover {
+  border-color: var(--color-ink);
+}
+
+.btn-ghost {
+  color: var(--color-ink-muted);
+}
+
+.btn-ghost:hover {
+  color: var(--color-ink);
+}
+
+/* On dark ground */
+.btn-paper {
+  background: var(--color-paper);
+  border-color: var(--color-paper);
+  color: var(--color-ink);
+}
+
+.btn-paper:hover {
+  background: var(--color-sheet);
+}
+
+/* ------------------------------------------------------------------ */
+/* Utilities                                                           */
+/* ------------------------------------------------------------------ */
 
 @layer utilities {
   .hide-scrollbar {
@@ -20,29 +166,47 @@ html, body {
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .gloss-term[data-rubricate] {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Reader (do not change behavior — scroll/video logic depends on it)  */
+/* ------------------------------------------------------------------ */
 
 .section-block {
   margin-bottom: 1rem;
   transition: opacity 0.7s ease;
 }
 
+/* Section break: an asterism, as in a printed edition. */
 .section-divider {
   height: 6rem;
   position: relative;
 }
 
 .section-divider::after {
-  content: "";
+  content: "⁂";
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 2rem;
-  height: 1px;
-  background-color: rgb(168 162 158);
+  color: var(--color-line-strong);
+  font-size: 1rem;
+  letter-spacing: 0.25em;
 }
 
 .pane-content {
@@ -62,26 +226,29 @@ html, body {
   }
 }
 
+/* Definition links in the reading pane — rubricated, revealed by proximity. */
 .proximity-link {
   --prox: 0;
   color: inherit;
   font-weight: inherit;
   text-decoration: none;
   cursor: pointer;
-  border-bottom: 2px solid rgba(168, 162, 158, 0.35);
+  border-bottom: 2px solid rgba(160, 49, 35, 0.22);
   background: transparent;
-  transition: border-bottom-color 0.15s ease, background 0.15s ease;
+  transition:
+    border-bottom-color 0.15s ease,
+    background 0.15s ease;
 }
 
 .proximity-link[style] {
-  border-bottom-color: rgba(120, 113, 108, calc(0.35 + var(--prox) * 0.45));
-  background: rgba(168, 162, 158, calc(var(--prox) * 0.12));
+  border-bottom-color: rgba(160, 49, 35, calc(0.22 + var(--prox) * 0.58));
+  background: rgba(160, 49, 35, calc(var(--prox) * 0.07));
 }
 
 .proximity-link:hover {
   --prox: 1 !important;
-  border-bottom-color: rgb(41, 37, 36);
-  background: rgba(168, 162, 158, 0.15);
+  border-bottom-color: var(--color-rubric);
+  background: rgba(160, 49, 35, 0.09);
 }
 
 .video-bg-container {
@@ -119,9 +286,9 @@ html, body {
 }
 
 .video-title {
-  font-family: serif;
+  font-family: var(--font-serif);
   font-size: 2.25rem;
-  font-weight: 700;
+  font-weight: 600;
   color: white;
   text-shadow:
     0 0 40px rgba(0, 0, 0, 0.8),

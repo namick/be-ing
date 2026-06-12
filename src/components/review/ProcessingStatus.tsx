@@ -24,11 +24,13 @@ interface ProcessingStatusProps {
 export function ProcessingStatus({ status, error }: ProcessingStatusProps) {
   if (status === "failed") {
     return (
-      <div className="rounded-lg border border-red-200 bg-red-50 p-6">
-        <h3 className="text-sm font-semibold text-red-800">
-          Processing Failed
+      <div className="rounded-md border border-line-strong bg-sheet p-6">
+        <h3 className="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-rubric">
+          Processing failed
         </h3>
-        {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+        {error && (
+          <p className="mt-3 text-sm leading-relaxed text-ink-muted">{error}</p>
+        )}
       </div>
     );
   }
@@ -38,36 +40,34 @@ export function ProcessingStatus({ status, error }: ProcessingStatusProps) {
     status === "completed" ? 100 : (currentIndex / (STEPS.length - 1)) * 100;
 
   return (
-    <div className="rounded-lg border border-stone-200 bg-white p-6">
-      <h3 className="text-sm font-semibold text-stone-900">
-        Processing in Progress
+    <div className="rounded-md border border-line bg-sheet p-6">
+      <h3 className="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-muted">
+        <span className="text-rubric">¶</span> Processing in progress
       </h3>
 
-      {/* Progress bar */}
-      <div className="mt-4">
-        <div className="h-2 w-full overflow-hidden rounded-full bg-stone-100">
-          <div
-            className="h-full rounded-full bg-blue-500 transition-all duration-500"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
+      {/* Progress rule */}
+      <div className="mt-5 h-px w-full bg-line">
+        <div
+          className="h-px bg-rubric transition-all duration-500"
+          style={{ width: `${progressPercent}%` }}
+        />
       </div>
 
       {/* Step indicators */}
-      <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-5">
         {STEPS.map((step, i) => {
-          const isComplete = i < currentIndex;
-          const isCurrent = i === currentIndex;
+          const isComplete = i < currentIndex || status === "completed";
+          const isCurrent = i === currentIndex && status !== "completed";
 
           return (
             <div key={step.key} className="flex flex-col items-center gap-1.5">
               <div
-                className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium ${
+                className={`flex h-6 w-6 items-center justify-center rounded-full border font-mono text-[0.625rem] ${
                   isComplete
-                    ? "bg-blue-500 text-white"
+                    ? "border-line-strong text-laurel"
                     : isCurrent
-                      ? "bg-blue-100 text-blue-700 ring-2 ring-blue-500"
-                      : "bg-stone-100 text-stone-400"
+                      ? "border-rubric text-rubric"
+                      : "border-line text-ink-faint"
                 }`}
               >
                 {isComplete ? (
@@ -89,12 +89,12 @@ export function ProcessingStatus({ status, error }: ProcessingStatusProps) {
                 )}
               </div>
               <span
-                className={`text-center text-xs leading-tight ${
+                className={`text-center font-mono text-[0.625rem] uppercase leading-tight tracking-[0.08em] ${
                   isCurrent
-                    ? "font-medium text-blue-700"
+                    ? "text-rubric"
                     : isComplete
-                      ? "text-stone-600"
-                      : "text-stone-400"
+                      ? "text-laurel"
+                      : "text-ink-faint"
                 }`}
               >
                 {step.label}
