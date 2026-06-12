@@ -2,25 +2,25 @@
 
 ## Current Status
 
-**Foundation**: Next.js + Convex + Clerk + Tailwind CSS v4 initialized and building cleanly. Switched from npm to pnpm.
+**Foundation**: Next.js + Convex + Clerk + Tailwind CSS v4 initialized and building cleanly. Switched from npm to pnpm. CI now runs lint, tests, and build on GitHub Actions.
 
 **Schema**: Fully defined with 11 tables — books, chapters, sections, definitions, definitionOccurrences, videoStyles, videoPrompts, videos, highlights, sharedReadings, collections, processingJobs. Extended with flexible work structures, import provenance, chapter types, two-layer definitions (global + in-context), cached stats on books and sections, and a three-table video model (styles → prompts → videos) with variety algorithm and disable support.
 
 **Import Pipeline**: [DONE] `pnpm import-book` CLI tool imports from Project Gutenberg (3,500+ philosophy books) via Gutendex API, EPUB, or plain text. AI classifies structure type, generates metadata, detects chapters, and writes to Convex.
 
-**Processing Pipeline**: [DONE] `pnpm process-chapter` CLI tool uses Claude Agent SDK to split text into sections, identify terms, generate two-layer definitions (global stubs + in-context), and suggest video matches. Non-content chapters (frontmatter/backmatter) are rejected. Claude has Bash tools to look up and reuse existing definitions.
+**Processing Pipeline**: [DONE] `pnpm process-chapter` CLI tool uses Claude Agent SDK to split text into sections, identify terms, generate two-layer definitions (global stubs + in-context), and suggest video matches. Non-content chapters (frontmatter/backmatter) are rejected. Chapter processing uses local caches and Convex helpers for definition reuse; global stubs are filled later by `pnpm generate-definitions`.
 
-**Review Pipeline**: [DONE] `pnpm review-book` CLI tool reviews accuracy, consistency, bias, missing book-level definitions, and accessibility. Outputs structured quality report.
+**Review Pipeline**: [DONE] `pnpm review-book` CLI tool reviews global definition accuracy, consistency, bias, usage coverage, term selection, and accessibility. Outputs structured quality report.
 
 **Lookup Tools**: [DONE] `pnpm lookup` CLI with four subcommands for querying definitions and stats, backed by Convex queries.
 
-**Admin UI**: Prompts page showing all 8 AI prompts from central registry. Book/video/collection management pages exist but are not fully wired.
+**Admin UI**: Prompts page showing the 10 active AI prompts from the central registry. Book, chapter, video, and collection management pages exist. The video page is management-only; uploads now happen through `pnpm upload-video`.
 
 **Reading Experience**: Components and hooks ported from old app. Pages exist but not yet verified with real processed content.
 
 **Auth**: Clerk configured with JWT template "convex" for Convex auth. Admin role check in proxy + Convex layers.
 
-**Not yet done**: Full reading experience verification, video management wiring, library/discovery features, user content flow, social features, caching, Vercel deployment, E2E tests, content migration, processing books at scale (one test import done — Steiner — no chapters processed with real AI yet).
+**Not yet done**: Full reading experience verification with real processed content, real AI processing from the web action, complete library/discovery flow, user content flow, social features, caching, Vercel deployment, E2E tests, content migration, and processing books at scale.
 
 ---
 
@@ -161,14 +161,14 @@ Processes a chapter's raw text into structured reading content using Claude Agen
 **Steps**:
 1. Split into sections — logical reading units with titles and descriptions
 2. Identify terms — philosophical terms, proper nouns, advanced vocabulary; flags non-standard usage
-3. Generate definitions — two-layer system (global stubs + in-context); Claude has Bash tools to look up existing global definitions and reuse them via `findOrCreateDefinition` helper
-4. Suggest video matches — thematic pairing of ambient videos to sections
+3. Generate definitions — two-layer system (global stubs + in-context); existing global definitions are reused through the `findOrCreateDefinition` helper
+4. Suggest video matches — thematic pairing of ambient video styles to sections
 
 ### `pnpm review-book` [DONE]
 
 Post-processing quality review of all definitions for a book.
 
-**Reviews**: accuracy, consistency, bias, accessibility. Claude has Bash tools to investigate specific terms. Outputs a structured quality report with severity ratings and a quality score.
+**Reviews**: accuracy, consistency, bias, usage coverage, term selection, and accessibility. Claude has Bash tools to investigate specific terms. Outputs a structured quality report with severity ratings and a quality score.
 
 ### `pnpm lookup` [DONE]
 
@@ -180,7 +180,7 @@ Backed by Convex queries in `convex/lookup.ts`.
 
 ## AI Prompt Registry
 
-All 7 AI prompts live in `src/lib/ai/prompts.ts` (single source of truth). Viewable in the admin UI at `/admin/prompts`.
+The 10 active AI prompts live in `src/lib/ai/prompts.ts` (single source of truth). Viewable in the admin UI at `/admin/prompts`. A legacy combined prompt remains in the file for reference but is not included in the admin registry.
 
 | Prompt | Tool | Has Bash Tools | Max Turns |
 |---|---|---|---|
@@ -189,8 +189,11 @@ All 7 AI prompts live in `src/lib/ai/prompts.ts` (single source of truth). Viewa
 | Generate Book Metadata | import-book | No | 3 |
 | Split Into Sections | process-chapter | No | 3 |
 | Identify Terms | process-chapter | No | 3 |
-| Generate Definitions (2-Layer) | process-chapter | Yes | 10 |
+| Generate In-Context | process-chapter | No | 10 |
+| Annotate Section Text | process-chapter | No | 10 |
+| Generate Global Definition | generate-definitions | No | 3 |
 | Suggest Video Matches | process-chapter | No | 3 |
+| Review Book Definitions | review-book | Yes | 20 |
 
 ## Next.js App Router Structure
 
@@ -286,11 +289,11 @@ Admin/user pastes raw text
     1. splitIntoSections — AI identifies section breaks, generates keys/titles
     2. identifyTerms — AI finds vocabulary needing definitions, flags non-standard usage
     3. generateDefinitions — two-layer system:
-       - Claude looks up each term via Bash tools (existing global defs reused)
+       - Existing global definitions are reused through Convex helpers
        - Global definition: stub created (description = term name), later filled by generate-definitions
        - In-context definition: passage-specific rephrasing per occurrence
        - findOrCreateDefinition helper handles dedup
-    4. suggestVideoMatches — AI matches sections to tagged videos by thematic relevance
+    4. suggestVideoMatches — AI matches sections to tagged video styles by thematic relevance
   → Results saved (status: "review")
   → Admin/user reviews, edits, approves each piece
   → Published (status: "published")
@@ -298,8 +301,8 @@ Admin/user pastes raw text
 
 ### Implementation
 
-- **Local CLI tools** (for public content): `pnpm process-chapter` and `pnpm review-book` using Claude Agent SDK with Bash tools — reads from Convex, processes locally, writes results back via mutations
-- **Convex actions** (for user content): Call configured AI provider directly (API-based); mock provider available for testing
+- **Local CLI tools** (for public content): `pnpm process-chapter`, `pnpm generate-definitions`, and `pnpm review-book` using Claude Agent SDK — reads from Convex, processes locally, writes results back via mutations
+- **Convex actions** (for user content): currently wired to a mock provider for testing; real API-based processing is still future work
 - **Prompts**: All prompts centralized in `src/lib/ai/prompts.ts`, visible in admin UI
 
 ### Review Workflow
@@ -376,7 +379,7 @@ be-ing-next/
       lookup.ts                      # CLI definition lookup interface
       types.ts                       # Shared types
   proxy.ts                           # Clerk auth proxy (Next.js 16 convention)
-  public/                            # Static assets only (videos in Convex storage)
+  public/                            # Static assets only (videos live in Vercel Blob)
 ```
 
 ## Testing Strategy (TDD)
@@ -409,18 +412,18 @@ All code is developed test-first. 21 test files, 157+ tests.
 8. [DONE] Build admin layout with Clerk role check
 9. [DONE] Admin authorization — proxy layer (`proxy.ts`) + Convex layer (`requireAdmin()`)
 10. [DONE] Clerk JWT template "convex" configured for auth
-11. [DONE] Admin prompts page — view all 8 AI prompts from central registry
-12. Video upload, tagging, and library management — pages exist, not fully wired
+11. [DONE] Admin prompts page — view all 10 active AI prompts from central registry
+12. [DONE] Video library management — admin page previews, disables, and deletes records; upload is CLI-only via `pnpm upload-video`
 13. Book/chapter CRUD for public content — pages exist, partially wired
 14. Video assignment UI — not done
 
 ### Phase 3: AI Pipeline + Import
 15. [DONE] Define `AIProvider` interface and types
 16. [DONE] Build `pnpm import-book` CLI — Gutendex API, EPUB/text parsing, AI structure detection, metadata generation, Convex mutations
-17. [DONE] Build `pnpm process-chapter` CLI — Claude Agent SDK with two-layer definitions, Bash tools for definition reuse, chapter type guard
+17. [DONE] Build `pnpm process-chapter` CLI — Claude Agent SDK with two-layer definitions, Convex helper-based definition reuse, chapter type guard
 18. [DONE] Build `pnpm review-book` CLI — quality review with Bash tools
 19. [DONE] Build `pnpm lookup` CLI — definition queries and stats
-20. [DONE] Central prompt registry in `src/lib/ai/prompts.ts` (7 prompts)
+20. [DONE] Central prompt registry in `src/lib/ai/prompts.ts` (10 active prompts)
 21. Build review workflow UI — components exist, not fully connected
 22. Connect paste-raw-text → AI processing → review → publish flow — not done
 23. Process books at scale — one test import done (Steiner), no chapters processed with real AI yet
@@ -452,7 +455,7 @@ All code is developed test-first. 21 test files, 157+ tests.
 
 After each phase:
 - **Phase 1**: Open `localhost:3000/the-experience-of-god/chapter-3-1` — verify two-pane reading, scroll-driven video crossfade, proximity links, definition overlays, mobile layout all match current app
-- **Phase 2**: Upload a video via admin, assign to section, verify playback in reader
+- **Phase 2**: Upload videos via CLI, manage them in admin, assign a video style to a section, verify playback in reader
 - **Phase 3**: Import a book, process a chapter, review results, publish, read the published chapter
 - **Phase 4**: Browse library, search for a book, open a collection, verify navigation
 - **Phase 5**: Log in as user, paste a chapter, verify private content pipeline end-to-end

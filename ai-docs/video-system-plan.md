@@ -116,8 +116,7 @@ With 3 prompts × 4 videos each and 8 sections: every section gets a different v
 - `findOrCreatePrompt(styleId, promptText)` — Upsert a prompt
 - `backfillReferences(videoId, styleId, promptId)` — Link video to style+prompt
 - `toggleDisabled(videoId)` — Admin: toggle disabled flag
-- `create(...)` — Admin UI upload (Convex storage)
-- `createFromUrl(...)` — CLI upload (Vercel Blob URL, now includes styleId/promptId)
+- `createFromUrl(...)` — CLI upload (Vercel Blob URL, includes styleId/promptId)
 
 ## Video Categories (12 themes × 5 styles = 60 styles)
 
@@ -202,6 +201,7 @@ Three-level hierarchy: Category → Style → Prompt → Video grid
   - Delete button (trash icon)
   - Disable toggle (eye icon) — disabled videos show at 40% opacity
 - Disabled videos are filtered out of the reading experience but visible in admin
+- Upload is intentionally not part of the admin UI anymore. Use `pnpm upload-video` so files go to Vercel Blob and dev/prod can share permanent URLs.
 
 ## Implementation Status
 
@@ -211,7 +211,8 @@ Three-level hierarchy: Category → Style → Prompt → Video grid
 - [x] Disabled filter — `disabled !== true` filter in reading query and fallback
 - [x] CLI upload — Now creates/links style and prompt records automatically
 - [x] Migration script — `pnpm migrate-video-styles` backfills existing data
-- [x] Admin UI — Three-level hierarchy with disable toggle
+- [x] Admin UI — Three-level hierarchy with preview, delete, and disable toggle
+- [x] Admin upload removal — uploads are CLI-only through `pnpm upload-video`
 - [x] Internal query — `getVideoLibrary` reads from `videoStyles` with fallback
 - [x] Package.json — `pnpm upload-video` and `pnpm migrate-video-styles` scripts
 - [x] Directory structure — 60 style folders with `prompt.txt` in each

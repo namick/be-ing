@@ -5,7 +5,6 @@ import React, {
   useRef,
   useCallback,
   useEffect,
-  useMemo,
   Fragment,
 } from "react";
 import type { Section } from "@/lib/markdown";
@@ -167,19 +166,18 @@ export function ReadingPane({
 
   const hasVideos = Object.keys(videoMap).length > 0;
 
-  const videoOpacities = useMemo(() => {
-    const computed = computeVideoOpacities(sectionRatios, videoMap);
-    // If no section ratios yet (initial load), show the first section's video
-    if (computed.size === 0 && sections.length > 0) {
-      for (const section of sections) {
-        const src = videoMap[section.id];
-        if (src) {
-          return new Map([[src, 1]]);
-        }
+  const computedVideoOpacities = computeVideoOpacities(sectionRatios, videoMap);
+  let videoOpacities = computedVideoOpacities;
+  // If no section ratios yet (initial load), show the first section's video.
+  if (computedVideoOpacities.size === 0 && sections.length > 0) {
+    for (const section of sections) {
+      const src = videoMap[section.id];
+      if (src) {
+        videoOpacities = new Map([[src, 1]]);
+        break;
       }
     }
-    return computed;
-  }, [sectionRatios, videoMap, sections]);
+  }
 
   return (
     <div
