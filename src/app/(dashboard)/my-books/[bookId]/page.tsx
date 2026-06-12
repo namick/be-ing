@@ -7,6 +7,28 @@ import { api } from "../../../../../convex/_generated/api";
 import { Id } from "../../../../../convex/_generated/dataModel";
 import ChapterStatusRow from "@/components/admin/ChapterStatusRow";
 
+const backLinkClass =
+  "font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-muted transition-colors hover:text-ink";
+
+const STATUS_TONE: Record<string, string> = {
+  draft: "text-ink-faint",
+  processing: "text-rubric",
+  review: "text-ink-muted",
+  published: "text-laurel",
+};
+
+function StatusBadge({ status }: { status: string }) {
+  return (
+    <span
+      className={`inline-flex items-center rounded border border-line px-2 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.12em] ${
+        STATUS_TONE[status] ?? "text-ink-faint"
+      }`}
+    >
+      {status}
+    </span>
+  );
+}
+
 export default function BookDetailPage({
   params,
 }: {
@@ -20,13 +42,12 @@ export default function BookDetailPage({
   if (book === undefined) {
     return (
       <div>
-        <Link
-          href="/my-books"
-          className="text-sm text-stone-500 transition-colors hover:text-stone-900"
-        >
-          &larr; Back to My Books
+        <Link href="/my-books" className={backLinkClass}>
+          &larr; Back to my books
         </Link>
-        <p className="mt-8 text-sm text-stone-500">Loading...</p>
+        <p className="mt-8 font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-faint">
+          Loading&hellip;
+        </p>
       </div>
     );
   }
@@ -34,71 +55,65 @@ export default function BookDetailPage({
   if (book === null) {
     return (
       <div>
-        <Link
-          href="/my-books"
-          className="text-sm text-stone-500 transition-colors hover:text-stone-900"
-        >
-          &larr; Back to My Books
+        <Link href="/my-books" className={backLinkClass}>
+          &larr; Back to my books
         </Link>
-        <p className="mt-8 text-stone-500">Book not found.</p>
+        <p className="mt-8 text-ink-muted">
+          Book not found — head back to your shelf.
+        </p>
       </div>
     );
   }
 
   return (
     <div>
-      <Link
-        href="/my-books"
-        className="text-sm text-stone-500 transition-colors hover:text-stone-900"
-      >
-        &larr; Back to My Books
+      <Link href="/my-books" className={backLinkClass}>
+        &larr; Back to my books
       </Link>
 
-      <div className="mt-4 flex items-start justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-2xl font-bold tracking-tight text-stone-900">
+      <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-serif text-3xl font-medium tracking-tight text-ink">
             {book.title}
           </h1>
-          <p className="mt-1 text-stone-600">{book.author}</p>
+          <p className="mt-2 font-serif text-sm uppercase tracking-[0.12em] text-ink-muted">
+            {book.author}
+          </p>
         </div>
-        <span
-          className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-            book.status === "published"
-              ? "bg-green-50 text-green-700"
-              : book.status === "review"
-                ? "bg-amber-50 text-amber-700"
-                : book.status === "processing"
-                  ? "bg-blue-50 text-blue-700"
-                  : "bg-stone-100 text-stone-600"
-          }`}
-        >
-          {book.status}
-        </span>
+        <div className="shrink-0 pt-1.5">
+          <StatusBadge status={book.status} />
+        </div>
       </div>
 
       {book.description && (
-        <p className="mt-3 text-sm text-stone-500">{book.description}</p>
+        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-ink-muted">
+          {book.description}
+        </p>
       )}
 
-      <div className="mt-8 flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-stone-900">Chapters</h2>
+      <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-8">
+        <p className="eyebrow">
+          <span className="text-rubric">¶</span> Chapters
+        </p>
         <Link
           href={`/my-books/${bookId}/chapters/new`}
-          className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-stone-800"
+          className="btn btn-primary"
         >
-          Add Chapter
+          Add chapter
         </Link>
       </div>
 
       {book.chapters.length === 0 ? (
-        <div className="mt-6 text-center">
-          <p className="text-stone-500">No chapters yet.</p>
-          <p className="mt-1 text-sm text-stone-400">
-            Add your first chapter to get started.
+        <div className="mt-6 rounded-md border border-line bg-sheet px-6 py-10 text-center">
+          <p className="font-serif text-lg font-medium tracking-tight text-ink">
+            No chapters yet
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+            Add the first chapter to start the gloss.
           </p>
         </div>
       ) : (
-        <div className="mt-4 space-y-2">
+        <div className="mt-5 space-y-2">
           {book.chapters.map((chapter) => (
             <ChapterStatusRow
               key={chapter._id}

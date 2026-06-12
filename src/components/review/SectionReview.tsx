@@ -3,6 +3,19 @@
 import { useState } from "react";
 import { DefinitionReview } from "./DefinitionReview";
 
+const saveBtn =
+  "rounded bg-ink px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-paper transition-colors hover:bg-night";
+const cancelBtn =
+  "rounded border border-line px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-muted transition-colors hover:border-line-strong hover:text-ink";
+const editBtn =
+  "font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-faint transition-colors hover:text-ink";
+const dangerBtn =
+  "rounded border border-line px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-rubric transition-colors hover:border-rubric";
+const confirmDangerBtn =
+  "rounded border border-rubric px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-rubric transition-colors hover:text-rubric-bright";
+const fieldClass =
+  "block w-full rounded border border-line bg-sheet px-2 py-1 font-serif text-sm text-ink focus:border-line-strong focus:outline-none";
+
 interface DefinitionData {
   _id: string;
   term: string;
@@ -93,10 +106,10 @@ export function SectionReview({
   }
 
   return (
-    <div className="rounded-lg border border-stone-200 bg-white p-5">
+    <div className="rounded-md border border-line bg-sheet p-5">
       {/* Section header */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-56">
           {/* Title */}
           {editingTitle ? (
             <div className="flex items-center gap-2">
@@ -104,12 +117,9 @@ export function SectionReview({
                 type="text"
                 value={titleValue}
                 onChange={(e) => setTitleValue(e.target.value)}
-                className="block w-full rounded border border-stone-300 bg-white px-2 py-1 text-sm font-medium text-stone-900 focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
+                className={fieldClass}
               />
-              <button
-                onClick={handleSaveTitle}
-                className="shrink-0 rounded bg-stone-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-stone-700"
-              >
+              <button onClick={handleSaveTitle} className={`shrink-0 ${saveBtn}`}>
                 Save
               </button>
               <button
@@ -117,40 +127,34 @@ export function SectionReview({
                   setTitleValue(section.title ?? "");
                   setEditingTitle(false);
                 }}
-                className="shrink-0 rounded border border-stone-300 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-100"
+                className={`shrink-0 ${cancelBtn}`}
               >
                 Cancel
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-semibold text-stone-900">
+            <div className="flex items-baseline gap-2.5">
+              <h3 className="font-serif text-base font-medium tracking-tight text-ink">
                 {section.title || "(untitled)"}
               </h3>
-              <button
-                onClick={() => setEditingTitle(true)}
-                className="text-xs text-stone-400 hover:text-stone-700"
-              >
+              <button onClick={() => setEditingTitle(true)} className={editBtn}>
                 Edit
               </button>
             </div>
           )}
 
           {/* Description */}
-          <div className="mt-1">
+          <div className="mt-1.5">
             {editingDescription ? (
               <div className="space-y-2">
                 <textarea
                   value={descriptionValue}
                   onChange={(e) => setDescriptionValue(e.target.value)}
                   rows={2}
-                  className="block w-full rounded border border-stone-300 bg-white px-2 py-1 text-sm text-stone-900 focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
+                  className={fieldClass}
                 />
                 <div className="flex gap-2">
-                  <button
-                    onClick={handleSaveDescription}
-                    className="rounded bg-stone-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-stone-700"
-                  >
+                  <button onClick={handleSaveDescription} className={saveBtn}>
                     Save
                   </button>
                   <button
@@ -158,20 +162,20 @@ export function SectionReview({
                       setDescriptionValue(section.description ?? "");
                       setEditingDescription(false);
                     }}
-                    className="rounded border border-stone-300 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-100"
+                    className={cancelBtn}
                   >
                     Cancel
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="flex items-start gap-2">
-                <p className="text-sm text-stone-600">
+              <div className="flex items-start gap-2.5">
+                <p className="text-sm leading-relaxed text-ink-muted">
                   {section.description || "(no description)"}
                 </p>
                 <button
                   onClick={() => setEditingDescription(true)}
-                  className="shrink-0 text-xs text-stone-400 hover:text-stone-700"
+                  className={`shrink-0 ${editBtn}`}
                 >
                   Edit
                 </button>
@@ -179,34 +183,28 @@ export function SectionReview({
             )}
           </div>
 
-          <p className="mt-1 text-xs text-stone-400">
-            Key: {section.sectionKey} | Order: {section.order}
+          <p className="mt-2 font-mono text-[0.625rem] tracking-[0.08em] text-ink-faint">
+            key: {section.sectionKey} · order: {section.order}
           </p>
         </div>
 
         {/* Remove section button */}
         <div className="shrink-0">
           {confirmingRemove ? (
-            <div className="flex items-center gap-1">
-              <button
-                onClick={handleRemove}
-                className="rounded bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700"
-              >
-                Confirm Delete
+            <div className="flex items-center gap-1.5">
+              <button onClick={handleRemove} className={confirmDangerBtn}>
+                Confirm delete
               </button>
               <button
                 onClick={() => setConfirmingRemove(false)}
-                className="rounded border border-stone-300 px-2.5 py-1 text-xs text-stone-600 hover:bg-stone-100"
+                className={cancelBtn}
               >
                 Cancel
               </button>
             </div>
           ) : (
-            <button
-              onClick={handleRemove}
-              className="rounded border border-red-200 px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
-            >
-              Remove Section
+            <button onClick={handleRemove} className={dangerBtn}>
+              Remove section
             </button>
           )}
         </div>
@@ -216,7 +214,7 @@ export function SectionReview({
       <div className="mt-4">
         <button
           onClick={() => setContentExpanded(!contentExpanded)}
-          className="flex items-center gap-1.5 text-xs font-medium text-stone-600 hover:text-stone-900"
+          className="flex items-center gap-1.5 font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-ink-muted transition-colors hover:text-ink"
         >
           <svg
             className={`h-3.5 w-3.5 transition-transform ${contentExpanded ? "rotate-90" : ""}`}
@@ -231,7 +229,7 @@ export function SectionReview({
               d="M9 5l7 7-7 7"
             />
           </svg>
-          Markdown Content
+          Markdown content
         </button>
 
         {contentExpanded && (
@@ -242,13 +240,10 @@ export function SectionReview({
                   value={contentValue}
                   onChange={(e) => setContentValue(e.target.value)}
                   rows={12}
-                  className="block w-full rounded border border-stone-300 bg-white px-3 py-2 font-mono text-xs text-stone-900 focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
+                  className="block w-full rounded border border-line bg-sheet px-3 py-2 font-mono text-xs leading-relaxed text-ink focus:border-line-strong focus:outline-none"
                 />
                 <div className="flex gap-2">
-                  <button
-                    onClick={handleSaveContent}
-                    className="rounded bg-stone-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-stone-700"
-                  >
+                  <button onClick={handleSaveContent} className={saveBtn}>
                     Save
                   </button>
                   <button
@@ -256,7 +251,7 @@ export function SectionReview({
                       setContentValue(section.markdownContent);
                       setEditingContent(false);
                     }}
-                    className="rounded border border-stone-300 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-100"
+                    className={cancelBtn}
                   >
                     Cancel
                   </button>
@@ -264,12 +259,12 @@ export function SectionReview({
               </div>
             ) : (
               <div className="group relative">
-                <pre className="overflow-auto rounded border border-stone-100 bg-stone-50 p-3 font-mono text-xs text-stone-800">
+                <pre className="overflow-auto rounded border border-line bg-vellum/60 p-3 font-mono text-xs leading-relaxed text-ink">
                   {section.markdownContent}
                 </pre>
                 <button
                   onClick={() => setEditingContent(true)}
-                  className="absolute right-2 top-2 rounded bg-white px-2 py-0.5 text-xs text-stone-500 opacity-0 shadow-sm transition-opacity hover:text-stone-700 group-hover:opacity-100"
+                  className="absolute right-2 top-2 rounded border border-line bg-sheet px-2 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-muted opacity-0 transition-opacity hover:text-ink group-hover:opacity-100"
                 >
                   Edit
                 </button>
@@ -281,11 +276,11 @@ export function SectionReview({
 
       {/* Definition occurrences */}
       {section.definitionOccurrences.length > 0 && (
-        <div className="mt-4">
-          <h4 className="text-xs font-medium text-stone-500">
+        <div className="mt-5 border-t border-line pt-4">
+          <h4 className="font-mono text-[0.6875rem] uppercase tracking-[0.12em] text-ink-muted">
             Definitions ({section.definitionOccurrences.length})
           </h4>
-          <div className="mt-2 space-y-2">
+          <div className="mt-3 space-y-2">
             {section.definitionOccurrences.map((occ) => (
               <DefinitionReview
                 key={occ._id}
