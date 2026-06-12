@@ -20,10 +20,12 @@ describe("SideContent", () => {
     expect(screen.getByText("Test description text")).toBeInTheDocument();
   });
 
-  test("renders inContext section when present", () => {
+  test("renders inContext as a set-off italic gloss line when present", () => {
     render(<SideContent item={baseItem} activeId="test" />);
-    expect(screen.getByText("In this context")).toBeInTheDocument();
-    expect(screen.getByText("Context information here")).toBeInTheDocument();
+    expect(screen.getByText("Gloss")).toBeInTheDocument();
+    const inContext = screen.getByText("Context information here");
+    expect(inContext).toBeInTheDocument();
+    expect(inContext.className).toContain("italic");
   });
 
   test("context view shows only inContext", () => {
