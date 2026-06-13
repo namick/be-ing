@@ -5,20 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
-
-function SkeletonCard() {
-  return (
-    <div className="animate-pulse rounded-lg border border-stone-200 bg-white p-6">
-      <div className="h-5 w-3/4 rounded bg-stone-200" />
-      <div className="mt-2 h-4 w-1/2 rounded bg-stone-100" />
-      <div className="mt-4 h-12 w-full rounded bg-stone-100" />
-      <div className="mt-4 flex gap-2">
-        <div className="h-5 w-16 rounded-full bg-stone-100" />
-        <div className="h-5 w-16 rounded-full bg-stone-100" />
-      </div>
-    </div>
-  );
-}
+import { BookCard, BookCardSkeleton } from "@/components/site/BookCard";
 
 export default function SearchPage() {
   const searchParams = useSearchParams();
@@ -53,25 +40,33 @@ export default function SearchPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-12">
-      <h1 className="text-3xl font-bold tracking-tight text-stone-900">
-        Search
+    <div className="mx-auto max-w-6xl px-6 py-12 sm:py-16">
+      {/* Page header */}
+      <p className="eyebrow">
+        <span className="text-rubric">※</span> Search
+      </p>
+      <h1 className="mt-4 font-serif text-4xl font-medium tracking-tight text-ink sm:text-5xl">
+        {queryParam.trim() ? (
+          <>
+            Results for{" "}
+            <span className="italic">&ldquo;{queryParam}&rdquo;</span>
+          </>
+        ) : (
+          "Search the library."
+        )}
       </h1>
 
-      <form onSubmit={handleSubmit} className="mt-6">
+      <form onSubmit={handleSubmit} className="mt-8 max-w-xl">
         <div className="flex gap-3">
           <input
             ref={inputRef}
             type="text"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
-            placeholder="Search books..."
-            className="flex-1 rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
+            placeholder="A title or an author&hellip;"
+            className="min-w-0 flex-1 rounded border border-line bg-sheet px-4 py-2.5 font-serif text-[1.0625rem] text-ink transition-colors placeholder:text-ink-faint hover:border-line-strong"
           />
-          <button
-            type="submit"
-            className="rounded-lg bg-stone-800 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-stone-700"
-          >
+          <button type="submit" className="btn btn-primary">
             Search
           </button>
         </div>
@@ -79,65 +74,48 @@ export default function SearchPage() {
 
       {/* Loading state */}
       {queryParam.trim() && results === undefined && (
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
-            <SkeletonCard key={i} />
+            <BookCardSkeleton key={i} />
           ))}
         </div>
       )}
 
       {/* Empty query */}
       {!queryParam.trim() && (
-        <p className="mt-8 text-stone-500">
-          Enter a search term to find books.
+        <p className="mt-12 max-w-md font-serif text-xl italic leading-relaxed text-ink-muted">
+          Type a title or an author to search the shelves.
         </p>
       )}
 
       {/* No results */}
       {queryParam.trim() && results && results.length === 0 && (
-        <p className="mt-8 text-stone-500">
-          No results for &ldquo;{queryParam}&rdquo;
+        <p className="mt-12 max-w-md text-[1.0625rem] leading-relaxed text-ink-muted">
+          No books match{" "}
+          <span className="font-serif italic">&ldquo;{queryParam}&rdquo;</span>{" "}
+          &mdash; try a broader term or{" "}
+          <Link
+            href="/browse"
+            className="underline decoration-line-strong underline-offset-4 transition-colors hover:text-ink"
+          >
+            browse the library
+          </Link>
+          .
         </p>
       )}
 
-      {/* Results grid */}
+      {/* Results */}
       {results && results.length > 0 && (
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {results.map((book) => (
-            <Link
-              key={book._id}
-              href={`/${book.slug}`}
-              className="group rounded-lg border border-stone-200 bg-white p-6 transition-colors hover:border-stone-400"
-            >
-              <h2 className="font-serif text-xl font-semibold text-stone-900 group-hover:text-stone-700">
-                {book.title}
-              </h2>
-              <p className="mt-1 text-sm text-stone-600">{book.author}</p>
-              {book.description && (
-                <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-stone-500">
-                  {book.description}
-                </p>
-              )}
-              <div className="mt-4 flex flex-wrap gap-2">
-                {book.era && (
-                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs text-stone-600">
-                    {book.era}
-                  </span>
-                )}
-                {book.region && (
-                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs text-stone-600">
-                    {book.region}
-                  </span>
-                )}
-                {book.school && (
-                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs text-stone-600">
-                    {book.school}
-                  </span>
-                )}
-              </div>
-            </Link>
-          ))}
-        </div>
+        <>
+          <p className="mt-12 font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-faint">
+            {results.length} {results.length === 1 ? "book" : "books"} found
+          </p>
+          <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {results.map((book) => (
+              <BookCard key={book._id} book={book} />
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
