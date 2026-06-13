@@ -2,6 +2,21 @@
 
 import { useState } from "react";
 
+const saveBtn =
+  "rounded bg-ink px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-paper transition-colors hover:bg-night";
+const cancelBtn =
+  "rounded border border-line px-2.5 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-muted transition-colors hover:border-line-strong hover:text-ink";
+const editBtn =
+  "font-mono text-[0.625rem] uppercase tracking-[0.1em] text-ink-faint transition-colors hover:text-ink";
+const dangerBtn =
+  "rounded border border-line px-2 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-rubric transition-colors hover:border-rubric";
+const confirmDangerBtn =
+  "rounded border border-rubric px-2 py-1 font-mono text-[0.625rem] uppercase tracking-[0.1em] text-rubric transition-colors hover:text-rubric-bright";
+const fieldLabel =
+  "block font-mono text-[0.625rem] uppercase tracking-[0.12em] text-ink-muted";
+const fieldClass =
+  "mt-1 block w-full rounded border border-line bg-sheet px-2 py-1 font-serif text-sm text-ink focus:border-line-strong focus:outline-none";
+
 interface DefinitionData {
   _id: string;
   term: string;
@@ -65,39 +80,32 @@ export function DefinitionReview({
   }
 
   return (
-    <div className="rounded-md border border-stone-150 bg-stone-50 p-4">
+    <div className="rounded-md border border-line bg-vellum/50 p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           {/* Term and general definition */}
           {editingDefinition ? (
             <div className="space-y-2">
               <div>
-                <label className="block text-xs font-medium text-stone-500">
-                  Term
-                </label>
+                <label className={fieldLabel}>Term</label>
                 <input
                   type="text"
                   value={termValue}
                   onChange={(e) => setTermValue(e.target.value)}
-                  className="mt-0.5 block w-full rounded border border-stone-300 bg-white px-2 py-1 text-sm text-stone-900 focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
+                  className={fieldClass}
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-stone-500">
-                  General Definition
-                </label>
+                <label className={fieldLabel}>General definition</label>
                 <textarea
                   value={descriptionValue}
                   onChange={(e) => setDescriptionValue(e.target.value)}
                   rows={2}
-                  className="mt-0.5 block w-full rounded border border-stone-300 bg-white px-2 py-1 text-sm text-stone-900 focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
+                  className={fieldClass}
                 />
               </div>
               <div className="flex gap-2">
-                <button
-                  onClick={handleSaveDefinition}
-                  className="rounded bg-stone-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-stone-700"
-                >
+                <button onClick={handleSaveDefinition} className={saveBtn}>
                   Save
                 </button>
                 <button
@@ -106,7 +114,7 @@ export function DefinitionReview({
                     setDescriptionValue(occurrence.definition.description);
                     setEditingDefinition(false);
                   }}
-                  className="rounded border border-stone-300 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-100"
+                  className={cancelBtn}
                 >
                   Cancel
                 </button>
@@ -114,21 +122,21 @@ export function DefinitionReview({
             </div>
           ) : (
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-stone-900">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="font-serif text-sm font-medium text-ink">
                   {occurrence.definition.term}
                 </span>
-                <span className="rounded bg-stone-200 px-1.5 py-0.5 text-xs text-stone-500">
+                <span className="rounded border border-line px-1.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-faint">
                   {occurrence.definition.type}
                 </span>
                 <button
                   onClick={() => setEditingDefinition(true)}
-                  className="text-xs text-stone-400 hover:text-stone-700"
+                  className={editBtn}
                 >
                   Edit
                 </button>
               </div>
-              <p className="mt-1 text-sm text-stone-600">
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
                 {occurrence.definition.description}
               </p>
             </div>
@@ -136,22 +144,17 @@ export function DefinitionReview({
 
           {/* In-context explanation */}
           <div className="mt-3">
-            <label className="block text-xs font-medium text-stone-500">
-              In-context explanation
-            </label>
+            <label className={fieldLabel}>In-context explanation</label>
             {editingContext ? (
               <div className="mt-1 space-y-2">
                 <textarea
                   value={contextValue}
                   onChange={(e) => setContextValue(e.target.value)}
                   rows={2}
-                  className="block w-full rounded border border-stone-300 bg-white px-2 py-1 text-sm text-stone-900 focus:border-stone-500 focus:outline-none focus:ring-1 focus:ring-stone-500"
+                  className={fieldClass}
                 />
                 <div className="flex gap-2">
-                  <button
-                    onClick={handleSaveContext}
-                    className="rounded bg-stone-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-stone-700"
-                  >
+                  <button onClick={handleSaveContext} className={saveBtn}>
                     Save
                   </button>
                   <button
@@ -159,20 +162,20 @@ export function DefinitionReview({
                       setContextValue(occurrence.inContext);
                       setEditingContext(false);
                     }}
-                    className="rounded border border-stone-300 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-100"
+                    className={cancelBtn}
                   >
                     Cancel
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="mt-0.5 flex items-start gap-2">
-                <p className="text-sm text-stone-700">
+              <div className="mt-1 flex items-start gap-2.5">
+                <p className="text-sm leading-relaxed text-ink">
                   {occurrence.inContext}
                 </p>
                 <button
                   onClick={() => setEditingContext(true)}
-                  className="shrink-0 text-xs text-stone-400 hover:text-stone-700"
+                  className={`shrink-0 ${editBtn}`}
                 >
                   Edit
                 </button>
@@ -180,33 +183,27 @@ export function DefinitionReview({
             )}
           </div>
 
-          <p className="mt-2 text-xs text-stone-400">
-            Anchor: {occurrence.anchorId}
+          <p className="mt-2.5 font-mono text-[0.625rem] tracking-[0.08em] text-ink-faint">
+            anchor: {occurrence.anchorId}
           </p>
         </div>
 
         {/* Remove button */}
         <div className="shrink-0">
           {confirmingRemove ? (
-            <div className="flex items-center gap-1">
-              <button
-                onClick={handleRemove}
-                className="rounded bg-red-600 px-2 py-1 text-xs font-medium text-white hover:bg-red-700"
-              >
+            <div className="flex items-center gap-1.5">
+              <button onClick={handleRemove} className={confirmDangerBtn}>
                 Confirm
               </button>
               <button
                 onClick={() => setConfirmingRemove(false)}
-                className="rounded border border-stone-300 px-2 py-1 text-xs text-stone-600 hover:bg-stone-100"
+                className={cancelBtn}
               >
                 Cancel
               </button>
             </div>
           ) : (
-            <button
-              onClick={handleRemove}
-              className="rounded border border-red-200 px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
-            >
+            <button onClick={handleRemove} className={dangerBtn}>
               Remove
             </button>
           )}

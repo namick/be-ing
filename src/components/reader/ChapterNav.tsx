@@ -32,13 +32,13 @@ export function ChapterNav({
   }, [expanded]);
 
   return (
-    <div ref={listRef} className="font-sans text-sm relative">
+    <div ref={listRef} className="text-sm relative">
       {/* Prev / Current / Next bar */}
       <div className="flex items-center gap-2">
         <button
           onClick={() => prev && onSelect(prev.key)}
           disabled={!prev}
-          className="shrink-0 w-8 h-8 flex items-center justify-center rounded-full transition-colors cursor-pointer disabled:opacity-20 disabled:cursor-default bg-stone-100 hover:bg-stone-200 text-stone-600"
+          className="shrink-0 w-8 h-8 flex items-center justify-center rounded border border-line bg-sheet text-ink-muted transition-colors cursor-pointer disabled:opacity-20 disabled:cursor-default hover:border-line-strong hover:text-ink"
           aria-label="Previous chapter"
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -48,9 +48,9 @@ export function ChapterNav({
 
         <button
           onClick={() => setExpanded(!expanded)}
-          className="flex-1 min-w-0 flex items-center justify-between gap-2 px-4 py-2 rounded-full bg-stone-100 hover:bg-stone-200 transition-colors cursor-pointer text-stone-700"
+          className="flex-1 min-w-0 flex items-center justify-between gap-2 px-4 py-2 rounded border border-line bg-sheet text-ink transition-colors cursor-pointer hover:border-line-strong"
         >
-          <span className="truncate font-medium">
+          <span className="truncate font-mono text-[0.6875rem] uppercase tracking-[0.12em]">
             {chapters[currentIndex]?.title ?? "Chapter"}
           </span>
           <svg
@@ -67,7 +67,7 @@ export function ChapterNav({
         <button
           onClick={() => next && onSelect(next.key)}
           disabled={!next}
-          className="shrink-0 w-8 h-8 flex items-center justify-center rounded-full transition-colors cursor-pointer disabled:opacity-20 disabled:cursor-default bg-stone-100 hover:bg-stone-200 text-stone-600"
+          className="shrink-0 w-8 h-8 flex items-center justify-center rounded border border-line bg-sheet text-ink-muted transition-colors cursor-pointer disabled:opacity-20 disabled:cursor-default hover:border-line-strong hover:text-ink"
           aria-label="Next chapter"
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -78,7 +78,7 @@ export function ChapterNav({
 
       {/* Expanded chapter list */}
       {expanded && (
-        <div className="absolute left-0 right-0 top-full mt-2 z-50 bg-white rounded-xl shadow-lg ring-1 ring-stone-200/60 overflow-hidden animate-fade-in">
+        <div className="absolute left-0 right-0 top-full mt-2 z-50 bg-sheet rounded-md shadow-lg border border-line overflow-hidden animate-fade-in">
           <div className="max-h-80 overflow-y-auto py-1.5">
             {chapters.map((ch, i) => (
               <button
@@ -89,16 +89,21 @@ export function ChapterNav({
                 }}
                 className={`w-full text-left px-4 py-2.5 transition-colors cursor-pointer flex items-start gap-3 ${
                   currentChapter === ch.key
-                    ? "bg-stone-100 text-stone-900 font-medium"
+                    ? "text-ink font-medium"
                     : ch.hasContent
-                      ? "text-stone-600 hover:bg-stone-50 hover:text-stone-900"
-                      : "text-stone-400 hover:bg-stone-50"
+                      ? "text-ink-muted hover:bg-paper hover:text-ink"
+                      : "text-ink-faint hover:bg-paper"
                 }`}
               >
-                <span className="shrink-0 w-5 text-right text-xs leading-6 text-stone-400 tabular-nums">
+                <span className="shrink-0 w-5 text-right font-mono text-xs leading-6 text-ink-faint tabular-nums">
                   {i + 1}
                 </span>
-                <span className="leading-6">{ch.title}</span>
+                <span className="font-serif leading-6">
+                  {currentChapter === ch.key && (
+                    <span className="text-rubric">&#8251;&nbsp;</span>
+                  )}
+                  {ch.title}
+                </span>
               </button>
             ))}
           </div>

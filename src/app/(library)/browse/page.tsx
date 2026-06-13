@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
+import { BookCard, BookCardSkeleton } from "@/components/site/BookCard";
 
 const ERA_OPTIONS = ["Ancient", "Medieval", "Early Modern", "Modern", "Contemporary"];
 const REGION_OPTIONS = ["Western", "Indian", "Chinese", "Japanese", "African", "Latin American", "Middle Eastern", "Indigenous"];
@@ -16,15 +16,40 @@ const TOPIC_OPTIONS = [
   "Theology", "Mysticism", "Nihilism", "Skepticism",
 ];
 
-function SkeletonCard() {
+function FilterRow({
+  label,
+  options,
+  value,
+  onSelect,
+}: {
+  label: string;
+  options: string[];
+  value: string | undefined;
+  onSelect: (option: string | undefined) => void;
+}) {
   return (
-    <div className="animate-pulse rounded-lg border border-stone-200 bg-white p-6">
-      <div className="h-5 w-3/4 rounded bg-stone-200" />
-      <div className="mt-2 h-4 w-1/2 rounded bg-stone-100" />
-      <div className="mt-4 h-12 w-full rounded bg-stone-100" />
-      <div className="mt-4 flex gap-2">
-        <div className="h-5 w-16 rounded-full bg-stone-100" />
-        <div className="h-5 w-16 rounded-full bg-stone-100" />
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2 sm:flex-nowrap">
+      <span className="w-full shrink-0 pt-1 font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-faint sm:w-14">
+        {label}
+      </span>
+      <div className="flex flex-wrap gap-2">
+        {options.map((option) => {
+          const active = value === option;
+          return (
+            <button
+              key={option}
+              onClick={() => onSelect(active ? undefined : option)}
+              aria-pressed={active}
+              className={`rounded border px-3 py-1 font-mono text-[0.6875rem] uppercase tracking-[0.14em] transition-colors ${
+                active
+                  ? "border-rubric text-rubric"
+                  : "border-line text-ink-muted hover:border-line-strong hover:text-ink"
+              }`}
+            >
+              {option}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -48,96 +73,29 @@ export default function BrowsePage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-12">
-      <h1 className="text-3xl font-bold tracking-tight text-stone-900">
-        Browse
+    <div className="mx-auto max-w-6xl px-6 py-12 sm:py-16">
+      {/* Page header */}
+      <p className="eyebrow">
+        <span className="text-rubric">§</span> The library
+      </p>
+      <h1 className="mt-4 font-serif text-4xl font-medium tracking-tight text-ink sm:text-5xl">
+        Browse the shelves.
       </h1>
+      <p className="mt-4 max-w-xl text-[1.0625rem] leading-relaxed text-ink-muted">
+        Every book here is public domain, fully glossed, and free to read.
+      </p>
 
       {/* Filter bar */}
-      <div className="mt-6 space-y-4">
-        {/* Era chips */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-stone-500">Era</span>
-          {ERA_OPTIONS.map((option) => (
-            <button
-              key={option}
-              onClick={() => setEra(era === option ? undefined : option)}
-              className={`rounded-full px-3 py-1 text-sm transition-colors ${
-                era === option
-                  ? "bg-stone-800 text-white"
-                  : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-              }`}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
+      <div className="mt-10 space-y-4 border-t border-line pt-8">
+        <FilterRow label="Era" options={ERA_OPTIONS} value={era} onSelect={setEra} />
+        <FilterRow label="Region" options={REGION_OPTIONS} value={region} onSelect={setRegion} />
+        <FilterRow label="School" options={SCHOOL_OPTIONS} value={school} onSelect={setSchool} />
+        <FilterRow label="Topic" options={TOPIC_OPTIONS} value={topic} onSelect={setTopic} />
 
-        {/* Region chips */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-stone-500">Region</span>
-          {REGION_OPTIONS.map((option) => (
-            <button
-              key={option}
-              onClick={() =>
-                setRegion(region === option ? undefined : option)
-              }
-              className={`rounded-full px-3 py-1 text-sm transition-colors ${
-                region === option
-                  ? "bg-stone-800 text-white"
-                  : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-              }`}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
-
-        {/* School chips */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-stone-500">School</span>
-          {SCHOOL_OPTIONS.map((option) => (
-            <button
-              key={option}
-              onClick={() =>
-                setSchool(school === option ? undefined : option)
-              }
-              className={`rounded-full px-3 py-1 text-sm transition-colors ${
-                school === option
-                  ? "bg-stone-800 text-white"
-                  : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-              }`}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
-
-        {/* Topic chips */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-stone-500">Topic</span>
-          {TOPIC_OPTIONS.map((option) => (
-            <button
-              key={option}
-              onClick={() =>
-                setTopic(topic === option ? undefined : option)
-              }
-              className={`rounded-full px-3 py-1 text-sm transition-colors ${
-                topic === option
-                  ? "bg-stone-800 text-white"
-                  : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-              }`}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
-
-        {/* Clear filters */}
         {hasFilters && (
           <button
             onClick={clearFilters}
-            className="text-sm text-stone-500 underline underline-offset-2 transition-colors hover:text-stone-800"
+            className="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-muted underline decoration-line-strong underline-offset-4 transition-colors hover:text-ink"
           >
             Clear filters
           </button>
@@ -146,54 +104,37 @@ export default function BrowsePage() {
 
       {/* Loading state */}
       {books === undefined && (
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
-            <SkeletonCard key={i} />
+            <BookCardSkeleton key={i} />
           ))}
         </div>
       )}
 
       {/* Empty state */}
       {books && books.length === 0 && (
-        <p className="mt-8 text-stone-500">No books match your filters</p>
+        <div className="mt-16 max-w-md">
+          <p className="font-serif text-xl italic leading-relaxed text-ink-muted">
+            {hasFilters
+              ? "No books match these filters."
+              : "The shelves are being stocked — check back soon."}
+          </p>
+          {hasFilters && (
+            <button
+              onClick={clearFilters}
+              className="mt-4 font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-muted underline decoration-line-strong underline-offset-4 transition-colors hover:text-ink"
+            >
+              Clear filters and see everything
+            </button>
+          )}
+        </div>
       )}
 
       {/* Book grid */}
       {books && books.length > 0 && (
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {books.map((book) => (
-            <Link
-              key={book._id}
-              href={`/${book.slug}`}
-              className="group rounded-lg border border-stone-200 bg-white p-6 transition-colors hover:border-stone-400"
-            >
-              <h2 className="font-serif text-xl font-semibold text-stone-900 group-hover:text-stone-700">
-                {book.title}
-              </h2>
-              <p className="mt-1 text-sm text-stone-600">{book.author}</p>
-              {book.description && (
-                <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-stone-500">
-                  {book.description}
-                </p>
-              )}
-              <div className="mt-4 flex flex-wrap gap-2">
-                {book.era && (
-                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs text-stone-600">
-                    {book.era}
-                  </span>
-                )}
-                {book.region && (
-                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs text-stone-600">
-                    {book.region}
-                  </span>
-                )}
-                {book.school && (
-                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs text-stone-600">
-                    {book.school}
-                  </span>
-                )}
-              </div>
-            </Link>
+            <BookCard key={book._id} book={book} />
           ))}
         </div>
       )}

@@ -48,7 +48,7 @@ export function HighlightPopover({
 
   return (
     <div
-      className="absolute z-50 bg-white rounded-lg shadow-lg border border-stone-200 p-3 min-w-[200px]"
+      className="absolute z-50 bg-sheet rounded-md shadow-lg border border-line p-3 min-w-[200px]"
       style={{
         top: position.top,
         left: position.left,
@@ -72,7 +72,7 @@ export function HighlightPopover({
       {/* Note toggle/input */}
       {showNote ? (
         <textarea
-          className="w-full text-sm border border-stone-200 rounded p-2 mb-2 resize-y min-h-[60px] font-sans focus:outline-none focus:ring-1 focus:ring-stone-400"
+          className="w-full font-serif text-sm text-ink border border-line rounded p-2 mb-2 resize-y min-h-[60px] bg-paper placeholder:text-ink-faint focus:outline-none focus:border-line-strong"
           placeholder="Add a note..."
           value={note}
           onChange={(e) => setNote(e.target.value)}
@@ -80,7 +80,7 @@ export function HighlightPopover({
         />
       ) : (
         <button
-          className="text-xs text-stone-500 hover:text-stone-700 mb-2 cursor-pointer font-sans"
+          className="font-mono text-[0.6875rem] uppercase tracking-[0.1em] text-ink-muted hover:text-ink mb-2 cursor-pointer transition-colors"
           onClick={() => setShowNote(true)}
         >
           + Add note
@@ -90,13 +90,13 @@ export function HighlightPopover({
       {/* Actions */}
       <div className="flex justify-end gap-2">
         <button
-          className="text-xs px-3 py-1.5 text-stone-500 hover:text-stone-700 cursor-pointer font-sans"
+          className="font-mono text-[0.6875rem] uppercase tracking-[0.1em] px-3 py-1.5 text-ink-muted hover:text-ink cursor-pointer transition-colors"
           onClick={onCancel}
         >
           Cancel
         </button>
         <button
-          className="text-xs px-3 py-1.5 bg-stone-800 text-white rounded hover:bg-stone-700 cursor-pointer font-sans"
+          className="font-mono text-[0.6875rem] uppercase tracking-[0.1em] px-3 py-1.5 rounded bg-ink text-paper hover:bg-night cursor-pointer transition-colors"
           onClick={handleSave}
         >
           Save

@@ -33,54 +33,53 @@ export function SideContent({
   return (
     <div
       key={`${activeId}-${view}`}
-      className={`max-w-md w-full animate-fade-in flex flex-col items-center text-center ${dark ? "text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]" : ""}`}
+      className={`max-w-md w-full animate-fade-in text-left ${dark ? "text-paper drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]" : "text-ink"}`}
     >
+      <p
+        className={`font-mono text-[0.625rem] uppercase tracking-[0.16em] ${dark ? "text-paper/40" : "text-ink-faint"}`}
+      >
+        <span className={dark ? "text-rubric-bright" : "text-rubric"}>
+          &#8251;
+        </span>{" "}
+        Gloss
+      </p>
       {item.type === "image" && item.src && (
         <img
           src={item.src}
           alt={item.title}
-          className="w-48 h-48 md:w-64 md:h-64 object-cover rounded-full shadow-2xl mb-6 md:mb-10 ring-4 ring-stone-100"
+          className={`w-48 h-48 md:w-64 md:h-64 object-cover rounded-full shadow-2xl mt-6 ring-1 ${dark ? "ring-paper/20" : "ring-line"}`}
         />
       )}
       <h2
-        className={`text-2xl md:text-4xl font-bold mb-3 md:mb-6 tracking-tight ${dark ? "text-white" : "text-stone-900"}`}
+        className={`mt-4 font-serif text-2xl md:text-3xl font-medium tracking-tight ${dark ? "text-paper" : "text-ink"}`}
       >
         {toTitleCase(item.title)}
       </h2>
       {view === "context" && item.inContext ? (
         <p
-          className={`text-base md:text-lg leading-relaxed italic ${dark ? "text-stone-100" : "text-stone-700"}`}
+          className={`mt-3 text-base md:text-lg leading-relaxed italic ${dark ? "text-paper/55" : "text-ink-muted"}`}
         >
           {item.inContext}
         </p>
       ) : view === "definition" ? (
         <p
-          className={`text-base md:text-xl leading-relaxed ${dark ? "text-stone-200" : "text-stone-600"}`}
+          className={`mt-3 text-base md:text-lg leading-relaxed ${dark ? "text-paper/75" : "text-ink-muted"}`}
         >
           {item.description}
         </p>
       ) : (
         <>
           <p
-            className={`text-base md:text-xl leading-relaxed ${dark ? "text-stone-200" : "text-stone-600"}`}
+            className={`mt-3 text-base md:text-lg leading-relaxed ${dark ? "text-paper/75" : "text-ink-muted"}`}
           >
             {item.description}
           </p>
           {item.inContext && (
-            <div
-              className={`mt-4 pt-4 md:mt-8 md:pt-8 w-full ${dark ? "border-t border-white/20" : "border-t border-stone-200"}`}
+            <p
+              className={`mt-4 border-t pt-4 text-base md:text-lg italic leading-relaxed ${dark ? "border-paper/10 text-paper/55" : "border-line text-ink-muted"}`}
             >
-              <p
-                className={`text-xs md:text-sm font-sans uppercase tracking-widest mb-2 md:mb-3 ${dark ? "text-stone-300" : "text-stone-500"}`}
-              >
-                In this context
-              </p>
-              <p
-                className={`text-base md:text-lg leading-relaxed italic ${dark ? "text-stone-100" : "text-stone-700"}`}
-              >
-                {item.inContext}
-              </p>
-            </div>
+              {item.inContext}
+            </p>
           )}
         </>
       )}
