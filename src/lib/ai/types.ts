@@ -76,6 +76,7 @@ export interface AIProvider {
   annotateAndDefineBatched(
     sections: SectionContent[],       // The batch — every section is processed
     authorName: string,
+    slugCounts?: Map<string, number>, // Shared anchor counter across a chapter's batches
   ): Promise<AnnotationResult>;
 
   suggestVideoMatches(

@@ -5,15 +5,8 @@ import { api } from "../convex/_generated/api";
 import { ClaudeAIProvider } from "../src/lib/ai/claude-provider";
 import type { Id } from "../convex/_generated/dataModel";
 import { splitTextAtBoundaries } from "./lib/split-text";
-import { computeWindows } from "./lib/sliding-window";
 import { verifyLinks } from "./lib/verify-links";
-import {
-  readChapterText,
-  readDefinitionCache,
-  writeDefinitionCache,
-  appendDefinitions,
-  type CachedDefinition,
-} from "./lib/cache";
+import { readChapterText } from "./lib/cache";
 
 const CONVEX_URL = process.env.NEXT_PUBLIC_CONVEX_URL;
 if (!CONVEX_URL) {
@@ -25,8 +18,7 @@ if (!CONVEX_URL) {
 const client = new ConvexHttpClient(CONVEX_URL);
 const provider = new ClaudeAIProvider();
 
-const WINDOW_SIZE = 5;   // total sections per AI call (targets + surrounding context)
-const TARGET_SIZE = 3;    // process 3 sections per window (fewer calls, amortizes overhead)
+const BATCH_SIZE = 4;     // sections per AI call — one combined identify-and-define call per batch
 
 async function processChapter(chapterId: string) {
   const typedChapterId = chapterId as Id<"chapters">;
@@ -65,32 +57,6 @@ async function processChapter(chapterId: string) {
   }
   const authorName = book.author;
   console.log(`  Author: "${authorName}"`);
-
-  // Load global definitions cache (used for AI context in window loop)
-  let definitionCache: CachedDefinition[];
-  const cached = readDefinitionCache();
-  if (cached) {
-    console.log(`  Using cached definitions (${cached.length} global definitions)`);
-    definitionCache = cached;
-  } else {
-    console.log("  Definition cache miss — fetching from Convex (paginated)");
-    const allDefs: CachedDefinition[] = [];
-    let afterSlug: string | undefined;
-    let hasMore = true;
-    while (hasMore) {
-      const page = await client.query(api.cli.getGlobalDefinitionsPage, {
-        afterSlug,
-        limit: 4000,
-      });
-      allDefs.push(...page.definitions);
-      hasMore = page.hasMore;
-      afterSlug = page.lastSlug;
-      console.log(`    Fetched ${allDefs.length}/${page.total} definitions...`);
-    }
-    definitionCache = allDefs;
-    writeDefinitionCache(definitionCache);
-    console.log(`  Cached ${definitionCache.length} global definitions`);
-  }
 
   // 2. Reset if already processed (re-run scenario)
   if (chapter.status !== "draft") {
@@ -139,11 +105,14 @@ async function processChapter(chapterId: string) {
     console.log(`  Created ${Object.keys(sectionKeyToId).length} section stubs`);
 
     // =========================================================================
-    // Step 2: Annotate & Define (sliding window)
+    // Step 2: Annotate & Define (batched)
     // =========================================================================
-    console.log("\nStep 2/3: Annotating sections with definitions (sliding window)...");
-    const windows = computeWindows(sections, WINDOW_SIZE, TARGET_SIZE);
-    console.log(`  Processing ${windows.length} window(s)`);
+    console.log("\nStep 2/3: Annotating sections with definitions (batched)...");
+    const batches: (typeof sections)[] = [];
+    for (let i = 0; i < sections.length; i += BATCH_SIZE) {
+      batches.push(sections.slice(i, i + BATCH_SIZE));
+    }
+    console.log(`  Processing ${batches.length} batch(es) of up to ${BATCH_SIZE} sections`);
 
     const allAnnotatedSections: Array<{ sectionKey: string; markdownContent: string }> = [];
     const allDefinitions: Array<{
@@ -154,33 +123,27 @@ async function processChapter(chapterId: string) {
       occurrences: Array<{ sectionKey: string; inContext: string; anchorId: string }>;
     }> = [];
 
-    for (let winIdx = 0; winIdx < windows.length; winIdx++) {
-      const window = windows[winIdx];
-      console.log(`\n  Window ${winIdx + 1}/${windows.length}: ${window.sections.length} sections, ${window.targetSectionKeys.length} targets`);
-      console.log(`    Targets: ${window.targetSectionKeys.join(", ")}`);
+    // One anchor counter shared across every batch in the chapter, so a term
+    // that recurs in a later batch gets a fresh anchor ID (def-slug-2, ...)
+    // instead of colliding with its first-batch occurrence.
+    const slugCounts = new Map<string, number>();
 
-      // Look up existing definitions from local cache (no Convex round-trip)
-      const knownSlugs = new Set(allDefinitions.map((d) => d.slug));
-      const existingDefs = definitionCache
-        .filter((d) => knownSlugs.has(d.slug))
-        .map((d) => ({ slug: d.slug, term: d.term, description: d.description }));
-      if (existingDefs.length > 0) {
-        console.log(`    ${existingDefs.length} existing definitions from cache for context`);
-      }
+    for (let batchIdx = 0; batchIdx < batches.length; batchIdx++) {
+      const batch = batches[batchIdx];
+      console.log(`\n  Batch ${batchIdx + 1}/${batches.length}: ${batch.length} sections`);
+      console.log(`    Sections: ${batch.map((s) => s.sectionKey).join(", ")}`);
 
-      // Call AI to annotate and define
-      const result = await provider.annotateAndDefine(
-        window.sections,
-        window.targetSectionKeys,
+      // One combined identify-and-define call per batch (code inserts links).
+      const result = await provider.annotateAndDefineBatched(
+        batch,
         authorName,
-        chapter.bookId,
-        existingDefs,
+        slugCounts,
       );
 
       console.log(`    Found ${result.terms.length} terms, ${result.definitions.length} definitions`);
       console.log(`    Annotated ${result.annotatedSections.length} sections`);
 
-      // Accumulate results locally (no per-window Convex writes)
+      // Accumulate results locally (single Convex write after all batches)
       allAnnotatedSections.push(...result.annotatedSections);
       allDefinitions.push(...result.definitions.map((d) => ({
         term: d.term,
@@ -207,14 +170,6 @@ async function processChapter(chapterId: string) {
       })),
     });
     console.log(`  Saved ${allAnnotatedSections.length} sections, ${allDefinitions.length} definitions`);
-
-    // Update local definition cache with newly created definitions
-    const newDefs = allDefinitions.map((d) => ({
-      slug: d.slug,
-      term: d.term,
-      description: d.description,
-    }));
-    appendDefinitions(newDefs);
 
     // Verify definition links
     console.log("\nVerifying definition links...");

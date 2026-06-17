@@ -20,7 +20,7 @@ Import book → Process each chapter → Generate global definitions → Review
 ```
 
 1. **Import** creates the book and chapters in Convex (status: draft)
-2. **Process** runs AI on each chapter: splits into sections, identifies terms, generates in-context definitions, annotates text with links. Global definitions are created as stubs (description = term name).
+2. **Process** runs AI on each chapter: splits into sections, then for each batch of sections makes one combined call that identifies terms and writes their in-context definitions; code inserts the `[term](#def-slug)` links. Global definitions are created as stubs (description = term name).
 3. **Generate definitions** fills in all stub global definitions with proper 2-4 sentence descriptions
 4. **Review** checks all definitions for consistency, bias, and accessibility
 
@@ -79,25 +79,26 @@ expect -timeout 600 eof
 
 ### pnpm process-chapter \<chapterId\>
 
-Processes a single chapter with AI using a 3-step session-cached pipeline.
+Processes a single chapter with AI using a batched pipeline: one combined identify-and-define AI call per batch of sections, with links inserted deterministically in code.
 
 ```bash
 pnpm process-chapter j978g85s99bpxq6h98ctjshb2x832ch6
 ```
 
-**What it does (3-step pipeline per sliding window):**
+**What it does:**
 
 1. **Split** — AI identifies section boundaries; code splits the text at those markers
-2. **Identify terms** — Sends section text, identifies philosophical terms and vocabulary. Establishes session cache.
-3. **Generate in-context definitions** — One call per term occurrence (~3-5s each). Generates a concise explanation (25-60 words) of what the author means by this term in this specific passage. Session-cached.
-4. **Annotate text** — Adds `[term](#def-slug)` markdown links to section text. Session-cached.
-5. **Video matches** — Suggests ambient video styles for sections (if video library exists)
+2. **Annotate & define (batched)** — Sections are grouped into consecutive batches of 4. One AI call per batch identifies the philosophical terms in those sections AND writes a concise in-context definition (25-60 words) for every occurrence, returning a single JSON payload (`IDENTIFY_AND_DEFINE` prompt → `annotateAndDefineBatched`). No session resume, no context-only sections — each section is sent exactly once.
+3. **Insert links (code-side)** — `src/lib/ai/annotate-links.ts` adds `[term](#def-slug)` markdown links from the definitions data with a pure function (longest-match-first so compounds beat their parts, links every occurrence, preserves casing). No AI call — byte-identical text, and the old "annotate returned 0 sections" parse-failure mode is gone by construction.
+4. **Video matches** — Suggests ambient video styles for sections (if video library exists)
 
-**Sliding window:** Sections are processed in windows of 5 (3 targets + 2 context). This gives the AI surrounding context for better term identification.
+**Batches:** Sections are processed in consecutive, non-overlapping batches of 4 (`BATCH_SIZE`). A single anchor counter (`slugCounts`) is shared across every batch in the chapter, so a term that recurs in a later batch gets a unique anchor ID (`def-slug-2`, …) instead of colliding with its first-batch occurrence — the reader keys in-context definitions by anchor ID across the whole chapter, so a collision would make one occurrence shadow another.
+
+**Unlinked occurrences are dropped:** If the model records an occurrence for a bare term that only ever appears inside a compound phrase (e.g. "ontological" where only "ontological poverty" occurs), code-side linking correctly links nothing for it. Those orphan occurrences (and any definition left with zero links) are dropped before the Convex write, so `verifyLinks` stays clean.
 
 **Definition stubs:** Global definitions are NOT generated during chapter processing. Stub records (term + slug only, description = term name) are created. Use `pnpm generate-definitions` to fill these in afterward.
 
-**Each invocation is a separate Claude session.** Process chapters sequentially — definitions created by earlier chapters are available to later ones via lookup.
+**Each batch is an independent AI call** (`persistSession: false`) — no session is carried across batches or chapters. Global definition records are deduplicated by slug in Convex, so processing chapters sequentially keeps stub creation orderly (the first book to use a term creates its stub).
 
 #### Claude Agent SDK configuration
 
@@ -107,7 +108,7 @@ The provider (`src/lib/ai/claude-provider.ts`) uses `runQuery` for all steps:
 - `thinking: { type: 'disabled' }` — eliminates 60-100s reasoning overhead
 - `effort: 'low'` — mechanical tasks don't need deep reasoning
 - `settingSources: []` — no CLAUDE.md, hooks, or Vercel plugin loaded
-- `persistSession: true` + `resume: sessionId` — session caching for the 3-call pipeline
+- `persistSession: false` — each batched annotate call is self-contained; there is no session to resume
 
 #### --videos-only flag
 
@@ -228,10 +229,10 @@ pnpm review-book <book2-id>
 
 ### Processing takes too long
 - **Model choice.** Default is `opus` (best quality, best term selection). Use `CLAUDE_MODEL=sonnet` for faster processing, `haiku` for fastest (but lower quality — may hallucinate or over-define common words).
-- **Check timing.** Each step logs elapsed time. Typical per-chapter: ~10 min with `opus` (mostly in-context definitions at ~3-5s each).
+- **Check timing.** Each step logs elapsed time. The annotate phase is now ~1 AI call per 4 sections (was ~1 per term occurrence). On a 10-section sample chapter the A/B measured the annotate phase dropping from 106 calls / ~12 min to 3 calls / ~3 min with `opus`. The largest remaining cost is the separate `pnpm generate-definitions` phase (still one call per term).
 
-### Annotate step returns 0 sections
-The annotate call sometimes returns valid-looking JSON that doesn't parse into the expected `annotatedSections` array. This affects ~2 of 6 windows. The pipeline continues — affected sections keep their unannotated text.
+### Annotate step returns 0 sections (resolved)
+This was a failure mode of the old AI annotate step, which asked the model to re-emit the full section text with links and sometimes returned unparseable JSON. Links are now inserted in code (`src/lib/ai/annotate-links.ts`), so this no longer happens. If a section comes back unlinked it means no terms were identified in it, not a parse failure.
 
 ## Notes
 
@@ -244,18 +245,25 @@ The annotate call sometimes returns valid-looking JSON that doesn't parse into t
 
 ### pnpm test-definitions \<path-to-text-file\>
 
-Test definition quality on a raw text file without touching the database. Runs the full pipeline (split → identify → in-context → annotate → global definitions) and writes results to markdown files in the same directory.
+Test definition quality on a raw text file without touching the database. Runs split → annotate & define → global definitions and writes results to markdown files in the same directory. Includes an A/B `--pipeline` flag for comparing the production batched path against the retired legacy per-occurrence path.
 
 ```bash
-# Test with default model (opus)
+# Default model (opus), legacy pipeline (the A/B baseline)
 pnpm test-definitions books/test/being-hart-3-1.md
 
-# Test with a specific model
-CLAUDE_MODEL=sonnet pnpm test-definitions books/test/being-hart-3-1.md
+# Batched pipeline — the same path production process-chapter uses
+pnpm test-definitions books/test/being-hart-3-1.md --pipeline batched
+
+# A specific model
+CLAUDE_MODEL=sonnet pnpm test-definitions books/test/being-hart-3-1.md --pipeline batched
 ```
 
-**Output files** (named by model):
-- `output-definitions-{model}.md` — all definitions in readable format (global + in-context)
-- `output-sections-{model}.md` — annotated section text with links
+**Pipelines:**
+- `batched` (production) — consecutive batches of 4 sections; one combined identify-and-define call per batch, links inserted in code, one shared anchor counter across batches.
+- `legacy` (regression only) — sliding windows of 5 (3 targets + 2 context); one identify call plus one in-context call per term occurrence, session-resumed. Retained solely for this A/B comparison; production no longer uses it.
 
-Each file includes a header with model, timestamp, total time, and counts for easy comparison.
+**Output files** (named by model and pipeline):
+- `output-definitions-{model}-{pipeline}.md` — all definitions in readable format (global + in-context)
+- `output-sections-{model}-{pipeline}.md` — annotated section text with links
+
+Each file's header records the model, pipeline, timestamp, total time, and AI-call counts (annotate + global-definition) for side-by-side comparison.

@@ -305,6 +305,30 @@ describe("annotateAndDefineBatched", () => {
     expect(eudDef!.occurrences[0].anchorId).toBe("def-eudaimonia");
     expect(eudDef!.occurrences[1].anchorId).toBe("def-eudaimonia-2");
   });
+
+  test("continues anchor numbering across batches via a shared slugCounts map", async () => {
+    const slugCounts = new Map<string, number>();
+
+    const batch1 = await provider.annotateAndDefineBatched(
+      makeSections(["Eudaimonia is the highest good."]),
+      "Test Author",
+      slugCounts,
+    );
+    const batch2 = await provider.annotateAndDefineBatched(
+      makeSections(["Eudaimonia returns in a later batch."]),
+      "Test Author",
+      slugCounts,
+    );
+
+    const occ1 = batch1.definitions.find((d) => d.slug === "eudaimonia")!.occurrences;
+    const occ2 = batch2.definitions.find((d) => d.slug === "eudaimonia")!.occurrences;
+    expect(occ1[0].anchorId).toBe("def-eudaimonia");
+    // Second batch keeps climbing instead of restarting at def-eudaimonia.
+    expect(occ2[0].anchorId).toBe("def-eudaimonia-2");
+    expect(batch2.annotatedSections[0].markdownContent).toContain(
+      "[Eudaimonia](#def-eudaimonia-2)",
+    );
+  });
 });
 
 describe("suggestVideoMatches", () => {

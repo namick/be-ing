@@ -186,12 +186,16 @@ async function main() {
     }
     console.log(`  Processing ${batches.length} batch(es) of up to ${BATCH_SIZE} sections`);
 
+    // Shared anchor counter across batches — matches production process-chapter
+    // so anchor IDs stay unique for terms that recur in a later batch.
+    const slugCounts = new Map<string, number>();
+
     for (let batchIdx = 0; batchIdx < batches.length; batchIdx++) {
       const batch = batches[batchIdx];
       console.log(`\n  Batch ${batchIdx + 1}/${batches.length}: ${batch.length} sections`);
       console.log(`    Sections: ${batch.map((s) => s.sectionKey).join(", ")}`);
 
-      const result = await provider.annotateAndDefineBatched(batch, authorName);
+      const result = await provider.annotateAndDefineBatched(batch, authorName, slugCounts);
 
       // One combined identify-and-define call per batch
       annotateAiCalls += 1;
