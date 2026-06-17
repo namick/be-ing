@@ -73,6 +73,11 @@ export interface AIProvider {
     }>,
   ): Promise<AnnotationResult>;
 
+  annotateAndDefineBatched(
+    sections: SectionContent[],       // The batch — every section is processed
+    authorName: string,
+  ): Promise<AnnotationResult>;
+
   suggestVideoMatches(
     sections: Array<{ sectionKey: string; title: string; description: string }>,
     videoStyles: Array<{ style: string; category: string; description?: string }>,

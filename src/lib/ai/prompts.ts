@@ -76,20 +76,21 @@ TEXT:
 };
 
 // ---------------------------------------------------------------------------
-// Annotation Pipeline — 3-step session-cached approach
+// Annotation Pipeline — session-cached AI calls + code-side link insertion
 //
-// These three prompts run within a single resumed session. The section text
-// is sent only in step 1; steps 2 and 3 reference it from session cache.
-// This dramatically reduces token usage and latency on calls 2 and 3.
+// These prompts run within a single resumed session. The section text is
+// sent only in step 1; step 2 references it from session cache. The final
+// annotation step (inserting [term](#anchor) links) is done in code by
+// src/lib/ai/annotate-links.ts — no AI call.
 // ---------------------------------------------------------------------------
 
 export const IDENTIFY_TERMS: PromptDefinition = {
   id: "identify-terms",
-  name: "Identify Terms (Step 1/3)",
+  name: "Identify Terms (Step 1/2)",
   source: "src/lib/ai/claude-provider.ts",
   command: "pnpm process-chapter",
   description:
-    "Identifies philosophical terms and vocabulary in section text. First step of the 3-call annotation pipeline — establishes section text in session cache.",
+    "Identifies philosophical terms and vocabulary in section text. First step of the annotation pipeline — establishes section text in session cache.",
   hasTools: false,
   maxTurns: 1,
   template: `Analyze these philosophical text sections. Sections marked TARGET should be analyzed; CONTEXT sections are for understanding only.
@@ -173,13 +174,98 @@ Here, Descartes uses "Omnipotency" to mean God's unlimited power to create anyth
 Return ONLY the in-context text, no JSON, no quotes.`,
 };
 
-export const ANNOTATE_SECTIONS: PromptDefinition = {
-  id: "annotate-sections",
-  name: "Annotate Section Text (Step 3/3)",
+export const IDENTIFY_AND_DEFINE: PromptDefinition = {
+  id: "identify-and-define",
+  name: "Identify & Define (Batched)",
   source: "src/lib/ai/claude-provider.ts",
   command: "pnpm process-chapter",
   description:
-    "Adds definition links to section text. Runs in same session — terms, definitions, and text are all cached.",
+    "Batched alternative to the two-step pipeline: identifies terms AND writes an in-context definition for every occurrence in a single call. One call per batch of sections — no session resume, no context-only sections.",
+  hasTools: false,
+  maxTurns: 1,
+  template: `Analyze these philosophical text sections. Process ALL sections.
+
+SECTIONS:
+{sectionContent}
+
+Find philosophical terms, proper nouns, and advanced vocabulary in the sections that need definitions for a general reader.
+
+LINKING THRESHOLD: Would an 8th grader understand this word in its philosophical sense?
+
+Include:
+- Words with a specific philosophical meaning different from common usage (e.g., "gratuitous" means "without justification" in philosophy)
+- Technical vocabulary from philosophy, theology, or metaphysics
+- Foreign phrases (e.g., "ad infinitum")
+- Names of philosophers or thinkers referenced in the text
+- Advanced vocabulary even if not exclusively philosophical (e.g., "surfeit," "evanescent")
+- Compound philosophical phrases as separate terms (e.g., "ontological poverty" separate from "ontological")
+
+Do NOT include common words unless used in a clearly technical way.
+Grammatical variants get distinct entries: "contingency" (noun) and "contingent" (adjective) are separate.
+For archaic spellings (e.g., "Perswaded"), use the modern spelling for the slug but keep the original spelling as the term. Set nonStandardUsage: true.
+
+For EVERY occurrence of each term, write a concise in-context explanation (25-60 words) of what the term means in that specific passage. Be as brief as possible while conveying the full meaning.
+- Start with "{authorShortName} ..." (e.g., "{authorShortName} says...", "{authorShortName} means...", "Here, {authorShortName}...")
+- Fragments and dashes are fine — complete sentences are NOT required
+- Explain what the word means in THIS specific sentence
+- No filler words, no over-explanation
+- If the term is an archaic spelling (e.g., "Perswaded" for "persuaded"), define the modern word naturally — do NOT comment on the spelling
+
+<good_examples>
+<example term="wonder">
+Here Hart means the profound amazement that anything exists at all — not curiosity about how things work, but shock that there is a world rather than nothing.
+</example>
+<example term="contingent">
+Hart states the principle of causality: the contingent is always contingent on something else — whatever does not contain the reason for its own existence must depend on something outside itself.
+</example>
+<example term="givenness">
+Hart says children are open to the givenness of the world — they experience reality as a pure gift, without demanding reasons for why anything is the way it is.
+</example>
+<example term="nothingness">
+Hart says God is known as the reality beyond the 'awful shadow of potential nothingness' that falls across all finite things — everything in nature could cease to exist, and God is what stands beyond that abyss.
+</example>
+</good_examples>
+
+<bad_examples reason="too long and wordy — avoid this style">
+<example term="metaphysical">
+Here, Descartes uses "Metaphysical" to describe a doubt that exists only at the most abstract, theoretical level — far removed from ordinary practical reasoning. In simpler terms, he is acknowledging that his worry about a deceiving God is not the kind of doubt that arises from everyday experience, but one that only surfaces when pushing philosophy to its most fundamental extremes. The word signals that he recognizes this doubt as unusual and technically constructed, yet still philosophically serious enough to demand a resolution.
+</example>
+<example term="omnipotency">
+Here, Descartes uses "Omnipotency" to mean God's unlimited power to create anything and everything, a power so vast it cannot be constrained by what Descartes himself has managed to prove through doubt. In simpler terms: just because I haven't yet proven other things exist doesn't mean God couldn't have made them. The word does logical work here — God's infinite creative power becomes the bridge that carries Descartes from his narrow certainty of self and God toward the reasonable conclusion that a whole world of other beings likely exists.
+</example>
+</bad_examples>
+
+One occurrences entry per distinct appearance of the term, each with its own inContext.
+
+Return ONLY this JSON:
+{{
+  "terms": [
+    {{
+      "term": "contingency",
+      "slug": "contingency",
+      "nonStandardUsage": false,
+      "occurrences": [
+        {{
+          "sectionKey": "section-key",
+          "surroundingContext": "the sentence containing this occurrence",
+          "inContext": "{authorShortName} means ... (25-60 words)"
+        }}
+      ]
+    }}
+  ]
+}}`,
+};
+
+// Legacy annotate prompt — kept for reference and admin UI display.
+// Link insertion is now done deterministically in code, which is faster,
+// free, and never fails to parse.
+export const ANNOTATE_SECTIONS: PromptDefinition = {
+  id: "annotate-sections",
+  name: "Annotate Section Text (Legacy)",
+  source: "src/lib/ai/claude-provider.ts",
+  command: "pnpm process-chapter",
+  description:
+    "Legacy AI annotation step. Replaced by code-side link insertion (src/lib/ai/annotate-links.ts), which builds [term](#anchor-id) links from the definitions data deterministically.",
   hasTools: false,
   maxTurns: 1,
   template: `Now annotate the TARGET section text by adding [term](#anchor-id) markdown links at every occurrence of the terms you identified and defined.
@@ -274,10 +360,10 @@ export const ANNOTATE_AND_DEFINE: PromptDefinition = {
   source: "src/lib/ai/claude-provider.ts",
   command: "pnpm process-chapter",
   description:
-    "Legacy single-call version. Now replaced by the 3-step pipeline (IDENTIFY_TERMS → GENERATE_DEFINITIONS → ANNOTATE_SECTIONS) which uses session caching.",
+    "Legacy single-call version. Now replaced by the session-cached pipeline (IDENTIFY_TERMS → GENERATE_IN_CONTEXT) plus code-side link insertion (src/lib/ai/annotate-links.ts).",
   hasTools: false,
   maxTurns: 3,
-  template: "(see IDENTIFY_TERMS, GENERATE_DEFINITIONS, ANNOTATE_SECTIONS)",
+  template: "(see IDENTIFY_TERMS and GENERATE_IN_CONTEXT)",
 };
 
 export const SUGGEST_VIDEO_MATCHES: PromptDefinition = {
@@ -491,7 +577,7 @@ export const ALL_PROMPTS: PromptDefinition[] = [
   SPLIT_INTO_SECTIONS,
   IDENTIFY_TERMS,
   GENERATE_IN_CONTEXT,
-  ANNOTATE_SECTIONS,
+  IDENTIFY_AND_DEFINE,
   GENERATE_GLOBAL_DEFINITION,
   SUGGEST_VIDEO_MATCHES,
   REVIEW_BOOK,
