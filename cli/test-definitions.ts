@@ -6,10 +6,17 @@
  *
  * Usage:
  *   pnpm test-definitions books/test/being-hart-3-1.md
+ *   pnpm test-definitions books/test/being-hart-3-1.md --pipeline batched
  *
- * Output:
- *   books/test/output-definitions.md  — all definitions (global + in-context)
- *   books/test/output-sections.md     — annotated section text with links
+ * Pipelines (A/B):
+ *   legacy  — sliding windows (5/3): one identify call + one in-context call
+ *             per term occurrence, session-resumed (default)
+ *   batched — consecutive batches of 4 sections: ONE call per batch does
+ *             identification AND in-context writing together
+ *
+ * Output (next to the input file):
+ *   output-definitions-{model}-{pipeline}.md  — all definitions (global + in-context)
+ *   output-sections-{model}-{pipeline}.md     — annotated section text with links
  */
 
 import * as fs from "fs";
@@ -27,6 +34,9 @@ const CLAUDE_CODE_PATH = process.env.CLAUDE_CODE_PATH || "claude";
 const MODEL = process.env.CLAUDE_MODEL || "opus";
 const WINDOW_SIZE = 5;
 const TARGET_SIZE = 3;
+const BATCH_SIZE = 4;
+
+type Pipeline = "legacy" | "batched";
 
 const DEFGEN_SYSTEM_PROMPT =
   "You are a philosophy encyclopedia author writing accessible definitions. " +
@@ -62,19 +72,42 @@ async function generateGlobalDefinition(term: string): Promise<string> {
   return result;
 }
 
-async function main() {
-  const inputFile = process.argv[2];
+function parseArgs(argv: string[]): { inputFile: string; pipeline: Pipeline } {
+  let pipeline: Pipeline = "legacy";
+  const positional: string[] = [];
+
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--pipeline") {
+      const value = argv[++i];
+      if (value !== "legacy" && value !== "batched") {
+        console.error(`Invalid --pipeline value: ${value} (expected: legacy | batched)`);
+        process.exit(1);
+      }
+      pipeline = value;
+    } else {
+      positional.push(argv[i]);
+    }
+  }
+
+  const inputFile = positional[0];
   if (!inputFile) {
-    console.error("Usage: pnpm test-definitions <path-to-text-file>");
-    console.error("  e.g.: pnpm test-definitions books/test/being-hart-3-1.md");
+    console.error("Usage: pnpm test-definitions <path-to-text-file> [--pipeline legacy|batched]");
+    console.error("  e.g.: pnpm test-definitions books/test/being-hart-3-1.md --pipeline batched");
     process.exit(1);
   }
+
+  return { inputFile, pipeline };
+}
+
+async function main() {
+  const { inputFile, pipeline } = parseArgs(process.argv.slice(2));
 
   const rawText = fs.readFileSync(inputFile, "utf-8");
   const outputDir = path.dirname(inputFile);
   const startTime = Date.now();
   console.log(`Input: ${inputFile} (${rawText.length} chars)`);
   console.log(`Model: ${MODEL}`);
+  console.log(`Pipeline: ${pipeline}`);
   console.log(`Output dir: ${outputDir}\n`);
 
   // Book context for the test (Hart's "The Experience of God")
@@ -99,11 +132,9 @@ async function main() {
   }
 
   // =========================================================================
-  // Step 2: Annotate & define (sliding window)
+  // Step 2: Annotate & define (legacy sliding window OR batched)
   // =========================================================================
   console.log("\nStep 2: Annotating sections with definitions...");
-  const windows = computeWindows(sections, WINDOW_SIZE, TARGET_SIZE);
-  console.log(`  Processing ${windows.length} window(s)`);
 
   const allAnnotatedSections: Array<{ sectionKey: string; markdownContent: string }> = [];
   const allDefinitions: Array<{
@@ -114,28 +145,69 @@ async function main() {
     occurrences: Array<{ sectionKey: string; inContext: string; anchorId: string }>;
   }> = [];
 
-  for (let winIdx = 0; winIdx < windows.length; winIdx++) {
-    const window = windows[winIdx];
-    console.log(`\n  Window ${winIdx + 1}/${windows.length}: ${window.sections.length} sections, ${window.targetSectionKeys.length} targets`);
-    console.log(`    Targets: ${window.targetSectionKeys.join(", ")}`);
+  // Annotate-phase AI calls. Legacy: 1 identify + 1 per term occurrence per
+  // window. Batched: 1 per batch.
+  let annotateAiCalls = 0;
 
-    const result = await provider.annotateAndDefine(
-      window.sections,
-      window.targetSectionKeys,
-      authorName,
-    );
+  if (pipeline === "legacy") {
+    const windows = computeWindows(sections, WINDOW_SIZE, TARGET_SIZE);
+    console.log(`  Processing ${windows.length} window(s)`);
 
-    console.log(`    Found ${result.terms.length} terms, ${result.definitions.length} definitions`);
-    console.log(`    Annotated ${result.annotatedSections.length} sections`);
+    for (let winIdx = 0; winIdx < windows.length; winIdx++) {
+      const window = windows[winIdx];
+      console.log(`\n  Window ${winIdx + 1}/${windows.length}: ${window.sections.length} sections, ${window.targetSectionKeys.length} targets`);
+      console.log(`    Targets: ${window.targetSectionKeys.join(", ")}`);
 
-    allAnnotatedSections.push(...result.annotatedSections);
-    allDefinitions.push(...result.definitions.map((d) => ({
-      term: d.term,
-      slug: d.slug,
-      description: d.description,
-      type: d.type,
-      occurrences: d.occurrences,
-    })));
+      const result = await provider.annotateAndDefine(
+        window.sections,
+        window.targetSectionKeys,
+        authorName,
+      );
+
+      // 1 identify call + 1 in-context call per occurrence
+      annotateAiCalls += 1 + result.definitions.reduce((n, d) => n + d.occurrences.length, 0);
+
+      console.log(`    Found ${result.terms.length} terms, ${result.definitions.length} definitions`);
+      console.log(`    Annotated ${result.annotatedSections.length} sections`);
+
+      allAnnotatedSections.push(...result.annotatedSections);
+      allDefinitions.push(...result.definitions.map((d) => ({
+        term: d.term,
+        slug: d.slug,
+        description: d.description,
+        type: d.type,
+        occurrences: d.occurrences,
+      })));
+    }
+  } else {
+    const batches: typeof sections[] = [];
+    for (let i = 0; i < sections.length; i += BATCH_SIZE) {
+      batches.push(sections.slice(i, i + BATCH_SIZE));
+    }
+    console.log(`  Processing ${batches.length} batch(es) of up to ${BATCH_SIZE} sections`);
+
+    for (let batchIdx = 0; batchIdx < batches.length; batchIdx++) {
+      const batch = batches[batchIdx];
+      console.log(`\n  Batch ${batchIdx + 1}/${batches.length}: ${batch.length} sections`);
+      console.log(`    Sections: ${batch.map((s) => s.sectionKey).join(", ")}`);
+
+      const result = await provider.annotateAndDefineBatched(batch, authorName);
+
+      // One combined identify-and-define call per batch
+      annotateAiCalls += 1;
+
+      console.log(`    Found ${result.terms.length} terms, ${result.definitions.length} definitions`);
+      console.log(`    Annotated ${result.annotatedSections.length} sections`);
+
+      allAnnotatedSections.push(...result.annotatedSections);
+      allDefinitions.push(...result.definitions.map((d) => ({
+        term: d.term,
+        slug: d.slug,
+        description: d.description,
+        type: d.type,
+        occurrences: d.occurrences,
+      })));
+    }
   }
 
   // Verify links
@@ -182,12 +254,19 @@ async function main() {
   const totalInContext = allDefinitions.reduce((n, d) => n + d.occurrences.length, 0);
   const timestamp = new Date().toISOString();
 
+  // One global-definition call per unique slug. Split calls are NOT counted
+  // (the provider may batch large texts internally).
+  const globalDefAiCalls = uniqueSlugs.size;
+  const totalAiCalls = annotateAiCalls + globalDefAiCalls;
+
   console.log("\nWriting output files...");
 
   const header = [
     `> **Model:** ${MODEL}`,
+    `> **Pipeline:** ${pipeline}`,
     `> **Date:** ${timestamp}`,
     `> **Total time:** ${totalElapsed}s`,
+    `> **AI calls:** ${totalAiCalls} (${annotateAiCalls} annotate + ${globalDefAiCalls} global definitions; split calls not counted)`,
     `> **Sections:** ${sections.length}`,
     `> **Unique terms:** ${uniqueSlugs.size}`,
     `> **In-context definitions:** ${totalInContext}`,
@@ -214,7 +293,7 @@ async function main() {
     }
   }
 
-  const defsPath = path.join(outputDir, `output-definitions-${MODEL}.md`);
+  const defsPath = path.join(outputDir, `output-definitions-${MODEL}-${pipeline}.md`);
   fs.writeFileSync(defsPath, defLines.join("\n"));
   console.log(`  ${defsPath} (${totalInContext} definitions)`);
 
@@ -231,13 +310,15 @@ async function main() {
     sectLines.push("");
   }
 
-  const sectPath = path.join(outputDir, `output-sections-${MODEL}.md`);
+  const sectPath = path.join(outputDir, `output-sections-${MODEL}-${pipeline}.md`);
   fs.writeFileSync(sectPath, sectLines.join("\n"));
   console.log(`  ${sectPath} (${sections.length} sections)`);
 
   // Summary
   console.log(`\nDone! (${totalElapsed}s total)`);
   console.log(`  Model: ${MODEL}`);
+  console.log(`  Pipeline: ${pipeline}`);
+  console.log(`  AI calls: ${totalAiCalls} (${annotateAiCalls} annotate + ${globalDefAiCalls} global definitions; split calls not counted)`);
   console.log(`  Sections: ${sections.length}`);
   console.log(`  Unique terms: ${uniqueSlugs.size}`);
   console.log(`  Total in-context definitions: ${totalInContext}`);

@@ -220,7 +220,7 @@ describe("annotateAndDefine", () => {
     expect(eudTerms[0].occurrences[1].sectionKey).toBe("section-2");
   });
 
-  test("only links first occurrence of each term per section", async () => {
+  test("links every occurrence of each term per section with sequential anchors", async () => {
     const sections = makeSections([
       "Eudaimonia is great. Eudaimonia is the best.",
     ]);
@@ -232,17 +232,78 @@ describe("annotateAndDefine", () => {
     );
 
     const annotated = result.annotatedSections[0].markdownContent;
-    // First occurrence should be linked
+    // Both occurrences should be linked, each to its own anchor
+    expect(annotated).toBe(
+      "[Eudaimonia](#def-eudaimonia) is great. [Eudaimonia](#def-eudaimonia-2) is the best.",
+    );
+  });
+});
+
+describe("annotateAndDefineBatched", () => {
+  const makeSections = (texts: string[]): SectionContent[] =>
+    texts.map((content, i) => ({
+      sectionKey: `section-${i + 1}`,
+      title: `Section ${i + 1}`,
+      description: content.slice(0, 100),
+      content,
+      order: i,
+    }));
+
+  test("processes every section in the batch (no context sections)", async () => {
+    const sections = makeSections([
+      "First section mentions Aristotle.",
+      "Second section mentions Eudaimonia.",
+      "Third section mentions Logos.",
+    ]);
+
+    const result = await provider.annotateAndDefineBatched(
+      sections,
+      "Test Author",
+    );
+
+    const termNames = result.terms.map((t) => t.term);
+    expect(termNames).toContain("Aristotle");
+    expect(termNames).toContain("Eudaimonia");
+    expect(termNames).toContain("Logos");
+
+    expect(result.annotatedSections).toHaveLength(3);
+    expect(result.annotatedSections.map((a) => a.sectionKey)).toEqual([
+      "section-1",
+      "section-2",
+      "section-3",
+    ]);
+  });
+
+  test("inserts [term](#def-slug) links via annotateLinks", async () => {
+    const sections = makeSections([
+      "The concept of Eudaimonia is central.",
+    ]);
+
+    const result = await provider.annotateAndDefineBatched(
+      sections,
+      "Test Author",
+    );
+
+    const annotated = result.annotatedSections[0].markdownContent;
     expect(annotated).toContain("[Eudaimonia](#def-eudaimonia)");
-    // Count occurrences of the link — should be exactly 1
-    const linkCount = (
-      annotated.match(/\[Eudaimonia\]\(#def-eudaimonia\)/g) || []
-    ).length;
-    expect(linkCount).toBe(1);
-    // The second "Eudaimonia" should remain plain text
-    // After the link, there should still be a plain "Eudaimonia"
-    const afterLink = annotated.split("[Eudaimonia](#def-eudaimonia)")[1];
-    expect(afterLink).toContain("Eudaimonia");
+  });
+
+  test("assigns sequential anchor IDs across sections (def-slug, def-slug-2)", async () => {
+    const sections = makeSections([
+      "Eudaimonia is the highest good.",
+      "Eudaimonia appears again here.",
+    ]);
+
+    const result = await provider.annotateAndDefineBatched(
+      sections,
+      "Test Author",
+    );
+
+    const eudDef = result.definitions.find((d) => d.term === "Eudaimonia");
+    expect(eudDef).toBeDefined();
+    expect(eudDef!.occurrences).toHaveLength(2);
+    expect(eudDef!.occurrences[0].anchorId).toBe("def-eudaimonia");
+    expect(eudDef!.occurrences[1].anchorId).toBe("def-eudaimonia-2");
   });
 });
 
