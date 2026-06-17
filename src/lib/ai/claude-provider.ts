@@ -9,11 +9,12 @@ import type {
   VideoMatch,
 } from "./types";
 import { extractJsonArray, extractJsonObject } from "./parse-json-response";
+import { annotateLinks } from "./annotate-links";
 import {
   SPLIT_INTO_SECTIONS,
   IDENTIFY_TERMS,
   GENERATE_IN_CONTEXT,
-  ANNOTATE_SECTIONS,
+  IDENTIFY_AND_DEFINE,
   SUGGEST_VIDEO_MATCHES,
   interpolate,
 } from "./prompts";
@@ -265,7 +266,8 @@ export class ClaudeAIProvider implements AIProvider {
    * Call 1 (identify): Sends section text, identifies terms. ~20-40s.
    * Calls 2..N (in-context): One per term occurrence — generates ONLY the
    *   in-context definition (2-3 sentences). ~5-10s each. Session-cached.
-   * Final call (annotate): Adds [term](#def-slug) links. ~30-60s. Session-cached.
+   * Final step (annotate): Code inserts [term](#def-slug) links
+   *   deterministically via annotateLinks() — no AI call.
    *
    * Global definition descriptions are NOT generated here — they're a separate
    * batch job. This pipeline only creates stub definition records and fills in
@@ -371,43 +373,126 @@ export class ClaudeAIProvider implements AIProvider {
     console.log(`    Step 2: Generated ${definitions.reduce((n, d) => n + d.occurrences.length, 0)} in-context definitions`);
 
     // ---------------------------------------------------------------
-    // Final call: Annotate text with links (session-cached)
+    // Final step: Insert [term](#anchor) links in code (no AI call)
     // ---------------------------------------------------------------
-    const annotatePrompt = interpolate(ANNOTATE_SECTIONS.template, {
-      targetSectionKeys: targetSectionKeys.join(", "),
+    const targetSections = sections.filter((s) => targetSet.has(s.sectionKey));
+    const annotatedSections = annotateLinks(targetSections, definitions);
+    console.log(`    Step 3: Annotated ${annotatedSections.length} sections (code-side link insertion)`);
+
+    return { terms, definitions, annotatedSections };
+  }
+
+  /**
+   * Batched annotation pipeline (A/B alternative to annotateAndDefine):
+   *
+   * ONE call per batch of sections does term identification AND in-context
+   * definition writing together, returning a single JSON payload. No session
+   * resume, no context-only sections — each section is sent exactly once.
+   * Link insertion stays code-side via annotateLinks() — no AI call.
+   *
+   * Global definition descriptions are NOT generated here — they're a separate
+   * batch job. This pipeline only creates stub definition records and fills in
+   * the in-context text per occurrence.
+   */
+  async annotateAndDefineBatched(
+    sections: SectionContent[],
+    authorName: string,
+  ): Promise<AnnotationResult> {
+    const authorShort = shortAuthorName(authorName);
+    const label = `batch:${sections[0].sectionKey}`;
+    const sectionContent = sections
+      .map((s) => `[${s.sectionKey}]:\n${s.content}`)
+      .join("\n\n");
+
+    const prompt = interpolate(IDENTIFY_AND_DEFINE.template, {
+      authorShortName: authorShort,
+      sectionContent,
     });
 
-    const { result: annotateText } = await runQuery(annotatePrompt, {
-      label: `annotate:${targetSectionKeys[0]}`,
-      resume: sessionId,
+    const { result } = await runQuery(prompt, {
+      label,
       effort: "low",
+      persistSession: false,
     });
 
-    const annotateResult = extractJsonObject(annotateText);
-    let annotatedSections = (annotateResult.annotatedSections || []) as Array<{
-      sectionKey: string;
-      markdownContent: string;
-    }>;
-
-    // Fallback: if extractJsonObject missed the annotatedSections,
-    // try extracting a top-level array (model sometimes omits the wrapper object)
-    if (annotatedSections.length === 0) {
-      const arrayFallback = extractJsonArray(annotateText) as Array<{
-        sectionKey?: string;
-        markdownContent?: string;
+    type RawTerm = {
+      term: string;
+      slug: string;
+      nonStandardUsage?: boolean;
+      occurrences: Array<{
+        sectionKey: string;
+        surroundingContext: string;
+        inContext: string;
       }>;
-      if (arrayFallback.length > 0 && arrayFallback[0]?.sectionKey) {
-        annotatedSections = arrayFallback as Array<{ sectionKey: string; markdownContent: string }>;
-        console.log(`    Step 3: Used array fallback — found ${annotatedSections.length} sections`);
-      }
+    };
+
+    const parsed = extractJsonObject(result);
+    let rawTerms = parsed.terms as RawTerm[] | undefined;
+    if (!Array.isArray(rawTerms)) {
+      // Tolerate a bare array response (missing { "terms": ... } wrapper)
+      const bareArray = extractJsonArray(result);
+      if (bareArray.length > 0) rawTerms = bareArray as RawTerm[];
+    }
+    if (!Array.isArray(rawTerms)) {
+      throw new Error(
+        `[${label}] Could not parse terms from batched annotation response (${result.length} chars)`,
+      );
+    }
+    console.log(`    Batch: Found ${rawTerms.length} terms`);
+
+    if (rawTerms.length === 0) {
+      return {
+        terms: [],
+        definitions: [],
+        annotatedSections: sections.map((s) => ({
+          sectionKey: s.sectionKey,
+          markdownContent: s.content,
+        })),
+      };
     }
 
-    if (annotatedSections.length === 0) {
-      console.warn(`    Step 3: WARNING — annotate returned ${annotateText.length} chars but parsed to 0 sections`);
-      console.warn(`    Raw response (first 500 chars): ${annotateText.slice(0, 500)}`);
-    } else {
-      console.log(`    Step 3: Annotated ${annotatedSections.length} sections`);
+    // Build anchor IDs in code, exactly like the legacy path:
+    // first occurrence of a slug = def-slug, subsequent = def-slug-2, etc.
+    const slugCounts = new Map<string, number>();
+    const terms: TermIdentification[] = [];
+    const definitions: DefinitionDraft[] = [];
+
+    for (const raw of rawTerms) {
+      const rawOccurrences = raw.occurrences || [];
+
+      terms.push({
+        term: raw.term,
+        slug: raw.slug,
+        occurrences: rawOccurrences.map((occ) => ({
+          sectionKey: occ.sectionKey,
+          surroundingContext: occ.surroundingContext,
+        })),
+        nonStandardUsage: raw.nonStandardUsage,
+      });
+
+      definitions.push({
+        term: raw.term,
+        slug: raw.slug,
+        description: raw.term, // Placeholder — global definitions generated separately
+        type: "text",
+        occurrences: rawOccurrences.map((occ) => {
+          const count = (slugCounts.get(raw.slug) || 0) + 1;
+          slugCounts.set(raw.slug, count);
+          const anchorId = count === 1 ? `def-${raw.slug}` : `def-${raw.slug}-${count}`;
+          return {
+            sectionKey: occ.sectionKey,
+            inContext: (occ.inContext || "").replace(/^["']|["']$/g, ""), // strip quotes if model wraps them
+            anchorId,
+          };
+        }),
+      });
     }
+
+    console.log(`    Batch: Generated ${definitions.reduce((n, d) => n + d.occurrences.length, 0)} in-context definitions`);
+
+    // Insert [term](#anchor) links in code (no AI call) — all sections in the batch
+    const annotatedSections = annotateLinks(sections, definitions);
+    console.log(`    Batch: Annotated ${annotatedSections.length} sections (code-side link insertion)`);
 
     return { terms, definitions, annotatedSections };
   }
