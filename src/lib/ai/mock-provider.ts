@@ -7,6 +7,7 @@ import type {
   AnnotationResult,
   VideoMatch,
 } from "./types";
+import { annotateLinks } from "./annotate-links";
 
 /**
  * A deterministic mock provider for testing the processing pipeline.
@@ -102,23 +103,23 @@ export class MockAIProvider implements AIProvider {
       })),
     }));
 
-    // Build annotated sections: add [term](#def-slug) links for first occurrence
-    const annotatedSections = targetSections.map((section) => {
-      let content = section.content;
-      for (const term of terms) {
-        // Replace only the first occurrence of the term in this section
-        content = content.replace(
-          new RegExp(`\\b${escapeRegExp(term.term)}\\b`),
-          `[${term.term}](#def-${term.slug})`,
-        );
-      }
-      return {
-        sectionKey: section.sectionKey,
-        markdownContent: content,
-      };
-    });
+    // Insert [term](#anchor) links through the real code path
+    const annotatedSections = annotateLinks(targetSections, definitions);
 
     return { terms, definitions, annotatedSections };
+  }
+
+  async annotateAndDefineBatched(
+    sections: SectionContent[],
+    authorName: string,
+  ): Promise<AnnotationResult> {
+    // Batched mode processes every section in the batch — reuse the legacy
+    // mock logic with all sections as targets.
+    return this.annotateAndDefine(
+      sections,
+      sections.map((s) => s.sectionKey),
+      authorName,
+    );
   }
 
   async suggestVideoMatches(
@@ -144,8 +145,4 @@ export class MockAIProvider implements AIProvider {
       };
     });
   }
-}
-
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
