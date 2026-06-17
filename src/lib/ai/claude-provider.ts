@@ -9,7 +9,7 @@ import type {
   VideoMatch,
 } from "./types";
 import { extractJsonArray, extractJsonObject } from "./parse-json-response";
-import { annotateLinks } from "./annotate-links";
+import { annotateLinks, dropUnlinkedOccurrences } from "./annotate-links";
 import {
   SPLIT_INTO_SECTIONS,
   IDENTIFY_TERMS,
@@ -261,7 +261,9 @@ export class ClaudeAIProvider implements AIProvider {
   }
 
   /**
-   * Lightweight annotation pipeline:
+   * Legacy per-occurrence annotation pipeline. Production `process-chapter`
+   * now uses {@link annotateAndDefineBatched}; this is retained only for the
+   * `pnpm test-definitions --pipeline legacy` A/B regression harness.
    *
    * Call 1 (identify): Sends section text, identifies terms. ~20-40s.
    * Calls 2..N (in-context): One per term occurrence — generates ONLY the
@@ -383,7 +385,7 @@ export class ClaudeAIProvider implements AIProvider {
   }
 
   /**
-   * Batched annotation pipeline (A/B alternative to annotateAndDefine):
+   * Batched annotation pipeline — the production path used by process-chapter.
    *
    * ONE call per batch of sections does term identification AND in-context
    * definition writing together, returning a single JSON payload. No session
@@ -393,10 +395,17 @@ export class ClaudeAIProvider implements AIProvider {
    * Global definition descriptions are NOT generated here — they're a separate
    * batch job. This pipeline only creates stub definition records and fills in
    * the in-context text per occurrence.
+   *
+   * @param slugCounts Optional anchor counter shared across batches. Pass one
+   *   map per chapter so anchor IDs (def-slug, def-slug-2, ...) stay unique for
+   *   a repeated term even when it spans batches — the reader keys in-context
+   *   definitions by anchor ID across the whole chapter, so a collision would
+   *   make one occurrence shadow another. Omit it to number within this call.
    */
   async annotateAndDefineBatched(
     sections: SectionContent[],
     authorName: string,
+    slugCounts: Map<string, number> = new Map(),
   ): Promise<AnnotationResult> {
     const authorShort = shortAuthorName(authorName);
     const label = `batch:${sections[0].sectionKey}`;
@@ -453,7 +462,8 @@ export class ClaudeAIProvider implements AIProvider {
 
     // Build anchor IDs in code, exactly like the legacy path:
     // first occurrence of a slug = def-slug, subsequent = def-slug-2, etc.
-    const slugCounts = new Map<string, number>();
+    // slugCounts is shared across batches by the caller so the count keeps
+    // climbing for a term that recurs in a later batch.
     const terms: TermIdentification[] = [];
     const definitions: DefinitionDraft[] = [];
 
@@ -494,7 +504,26 @@ export class ClaudeAIProvider implements AIProvider {
     const annotatedSections = annotateLinks(sections, definitions);
     console.log(`    Batch: Annotated ${annotatedSections.length} sections (code-side link insertion)`);
 
-    return { terms, definitions, annotatedSections };
+    // Drop occurrences that received no link (e.g. a bare term recorded where
+    // only its compound phrase appears), so the Convex write stays consistent
+    // with the annotated text and verifyLinks stays clean.
+    const {
+      definitions: linkedDefinitions,
+      droppedOccurrences,
+      droppedDefinitions,
+    } = dropUnlinkedOccurrences(annotatedSections, definitions);
+    if (droppedOccurrences > 0) {
+      console.log(
+        `    Batch: Dropped ${droppedOccurrences} unlinked occurrence(s)` +
+          (droppedDefinitions > 0
+            ? ` and ${droppedDefinitions} definition(s) with no links`
+            : ""),
+      );
+    }
+    const survivingSlugs = new Set(linkedDefinitions.map((d) => d.slug));
+    const linkedTerms = terms.filter((t) => survivingSlugs.has(t.slug));
+
+    return { terms: linkedTerms, definitions: linkedDefinitions, annotatedSections };
   }
 
   async suggestVideoMatches(

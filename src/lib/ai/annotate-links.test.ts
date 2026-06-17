@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import { annotateLinks } from "./annotate-links";
+import { annotateLinks, dropUnlinkedOccurrences } from "./annotate-links";
 import type { DefinitionDraft } from "./types";
 
 /** Build a DefinitionDraft with minimal boilerplate. */
@@ -237,5 +237,85 @@ describe("annotateLinks", () => {
     expect(result).toEqual([
       { sectionKey: "s1", markdownContent: "Plain text with no terms." },
     ]);
+  });
+});
+
+describe("dropUnlinkedOccurrences", () => {
+  test("drops a bare term whose only occurrence sits inside a compound phrase", () => {
+    const sections = [
+      { sectionKey: "s1", content: "This is sheer ontological poverty." },
+    ];
+    const definitions = [
+      def("ontological", "ontological", [
+        { sectionKey: "s1", anchorId: "def-ontological" },
+      ]),
+      def("ontological poverty", "ontological-poverty", [
+        { sectionKey: "s1", anchorId: "def-ontological-poverty" },
+      ]),
+    ];
+
+    // The compound claims the whole phrase, so the bare "ontological" never
+    // gets a link — its anchor is absent from the markdown.
+    const annotated = annotateLinks(sections, definitions);
+    expect(annotated[0].markdownContent).toBe(
+      "This is sheer [ontological poverty](#def-ontological-poverty).",
+    );
+
+    const result = dropUnlinkedOccurrences(annotated, definitions);
+    expect(result.droppedOccurrences).toBe(1);
+    expect(result.droppedDefinitions).toBe(1);
+    expect(result.definitions.map((d) => d.slug)).toEqual(["ontological-poverty"]);
+  });
+
+  test("drops only the unlinked occurrences of a term, keeping the definition", () => {
+    const sections = [
+      { sectionKey: "s1", content: "Pure essence and the essence of being." },
+    ];
+    const definitions = [
+      def("essence", "essence", [
+        { sectionKey: "s1", anchorId: "def-essence" },
+        { sectionKey: "s1", anchorId: "def-essence-2" },
+      ]),
+      def("essence of being", "essence-of-being", [
+        { sectionKey: "s1", anchorId: "def-essence-of-being" },
+      ]),
+    ];
+
+    // "essence" links once (standalone); its second occurrence sits inside the
+    // compound and never gets a link.
+    const annotated = annotateLinks(sections, definitions);
+    expect(annotated[0].markdownContent).toBe(
+      "Pure [essence](#def-essence) and the [essence of being](#def-essence-of-being).",
+    );
+
+    const result = dropUnlinkedOccurrences(annotated, definitions);
+    expect(result.droppedOccurrences).toBe(1);
+    expect(result.droppedDefinitions).toBe(0);
+
+    const essence = result.definitions.find((d) => d.slug === "essence");
+    expect(essence).toBeDefined();
+    expect(essence!.occurrences.map((o) => o.anchorId)).toEqual(["def-essence"]);
+    // Untouched fields survive the filter.
+    expect(essence!.term).toBe("essence");
+    expect(essence!.type).toBe("text");
+  });
+
+  test("returns definitions unchanged when every occurrence is linked", () => {
+    const sections = [
+      { sectionKey: "s1", content: "Logos first. Logos again." },
+    ];
+    const definitions = [
+      def("Logos", "logos", [
+        { sectionKey: "s1", anchorId: "def-logos" },
+        { sectionKey: "s1", anchorId: "def-logos-2" },
+      ]),
+    ];
+
+    const annotated = annotateLinks(sections, definitions);
+    const result = dropUnlinkedOccurrences(annotated, definitions);
+
+    expect(result.droppedOccurrences).toBe(0);
+    expect(result.droppedDefinitions).toBe(0);
+    expect(result.definitions).toEqual(definitions);
   });
 });
