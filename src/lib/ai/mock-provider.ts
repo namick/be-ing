@@ -112,14 +112,54 @@ export class MockAIProvider implements AIProvider {
   async annotateAndDefineBatched(
     sections: SectionContent[],
     authorName: string,
+    slugCounts: Map<string, number> = new Map(),
   ): Promise<AnnotationResult> {
-    // Batched mode processes every section in the batch — reuse the legacy
-    // mock logic with all sections as targets.
-    return this.annotateAndDefine(
-      sections,
-      sections.map((s) => s.sectionKey),
-      authorName,
-    );
+    void authorName;
+
+    // Batched mode processes every section in the batch (no context sections).
+    // Identify terms (capitalized words) in section order.
+    const terms: TermIdentification[] = [];
+    const termMap = new Map<string, TermIdentification>();
+    for (const section of sections) {
+      const words = section.content.match(/\b[A-Z][a-z]{3,}\b/g) || [];
+      for (const word of words) {
+        const slug = word.toLowerCase();
+        const occurrence = {
+          sectionKey: section.sectionKey,
+          surroundingContext: section.content.slice(0, 200),
+        };
+        const existing = termMap.get(slug);
+        if (existing) {
+          existing.occurrences.push(occurrence);
+        } else {
+          const term: TermIdentification = { term: word, slug, occurrences: [occurrence] };
+          termMap.set(slug, term);
+          terms.push(term);
+        }
+      }
+    }
+
+    // Assign anchor IDs from the shared counter so a term that recurs in a
+    // later batch keeps climbing (def-slug, def-slug-2, ...).
+    const definitions: DefinitionDraft[] = terms.map((t) => ({
+      term: t.term,
+      slug: t.slug,
+      description: `Definition of ${t.term}.`,
+      type: "text" as const,
+      occurrences: t.occurrences.map((occ) => {
+        const count = (slugCounts.get(t.slug) || 0) + 1;
+        slugCounts.set(t.slug, count);
+        return {
+          sectionKey: occ.sectionKey,
+          inContext: `${t.term} appears in this context.`,
+          anchorId: count === 1 ? `def-${t.slug}` : `def-${t.slug}-${count}`,
+        };
+      }),
+    }));
+
+    const annotatedSections = annotateLinks(sections, definitions);
+
+    return { terms, definitions, annotatedSections };
   }
 
   async suggestVideoMatches(

@@ -117,3 +117,58 @@ function annotateSection(
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+/** Matches the anchor portion of a definition link: `](#def-...)`. */
+const ANCHOR_IN_MARKDOWN = /\]\(#(def-[a-z0-9-]+)\)/g;
+
+/**
+ * Drop definition occurrences that received no link in the annotated markdown.
+ *
+ * The batched annotator can record an occurrence for a bare term that only ever
+ * appears inside a compound phrase (e.g. "ontological" recorded standalone where
+ * only "ontological poverty" occurs in the text). annotateLinks correctly links
+ * nothing for it — the compound claims the range — so the occurrence's anchor
+ * never appears in the markdown. Persisting it would leave an orphan occurrence
+ * that verifyLinks flags as unused, so we filter these out before the Convex
+ * write. A definition left with zero linked occurrences is dropped entirely.
+ *
+ * Every remaining occurrence's anchor is guaranteed to appear in the markdown,
+ * and every link in the markdown comes from a surviving occurrence, so the
+ * returned set passes verifyLinks by construction.
+ */
+export function dropUnlinkedOccurrences(
+  annotatedSections: Array<{ sectionKey: string; markdownContent: string }>,
+  definitions: DefinitionDraft[],
+): {
+  definitions: DefinitionDraft[];
+  droppedOccurrences: number;
+  droppedDefinitions: number;
+} {
+  // Collect every anchor that actually appears in the annotated text.
+  const linkedAnchors = new Set<string>();
+  for (const section of annotatedSections) {
+    const re = new RegExp(ANCHOR_IN_MARKDOWN.source, ANCHOR_IN_MARKDOWN.flags);
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(section.markdownContent)) !== null) {
+      linkedAnchors.add(match[1]);
+    }
+  }
+
+  let droppedOccurrences = 0;
+  let droppedDefinitions = 0;
+  const kept: DefinitionDraft[] = [];
+
+  for (const def of definitions) {
+    const linkedOccurrences = def.occurrences.filter((occ) =>
+      linkedAnchors.has(occ.anchorId),
+    );
+    droppedOccurrences += def.occurrences.length - linkedOccurrences.length;
+    if (linkedOccurrences.length === 0) {
+      droppedDefinitions++;
+      continue;
+    }
+    kept.push({ ...def, occurrences: linkedOccurrences });
+  }
+
+  return { definitions: kept, droppedOccurrences, droppedDefinitions };
+}
