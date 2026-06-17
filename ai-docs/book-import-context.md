@@ -122,21 +122,30 @@ pnpm process-chapter <chapterId> --videos-only
 Generates proper global definitions for all stub definitions in the database. Run this after processing chapters.
 
 ```bash
-# See what would be generated
+# See what would be generated (and how many AI calls it takes)
 pnpm generate-definitions --dry-run
 
-# Generate all stubs
+# Generate all stubs (batched)
 pnpm generate-definitions
+
+# Force one call per term (legacy path; useful for debugging quality)
+pnpm generate-definitions --no-batch
 ```
 
 **What it does:**
 - Queries all definitions where `description === term` (the stubs from chapter processing)
-- Generates a 2-4 sentence (75-150 word) definition for each, one at a time
-- Definitions are neutral, modern, accessible to an 8th grader, not biased toward any author
-- Idempotent — skips definitions that already have real descriptions
+- Generates a 1-3 sentence (30-80 word) definition for each — neutral, modern, accessible to an 8th grader, not biased toward any author
+- **Batches ~18 terms per AI call** (`GENERATE_GLOBAL_DEFINITIONS_BATCH`) so the static criteria + examples (~1,100 tokens) are sent once per batch instead of once per term
+- **Per-term fallback:** any term a batch omits or returns malformed is retried with the single-term prompt (`GENERATE_GLOBAL_DEFINITION`); a whole-batch parse failure retries every term in that batch singly
+- Idempotent — skips definitions that already have real descriptions (the stub query only returns unfilled ones)
 - Uses `effort: 'low'` — the LLM knows philosophical terms without needing to reason
 
-**Typical speed:** ~5-8 seconds per definition.
+**Flags & tuning:**
+- `--dry-run` — list the stubs and the number of AI calls, without saving
+- `--no-batch` — one call per term (the pre-batching path)
+- `DEFINITION_BATCH_SIZE` env var — override the default batch size of 18
+
+**Throughput:** batching collapses _N_ single-term calls into ⌈_N_/18⌉ calls. In the PR #3 A/B run this phase spent ~410–440s on 83–90 terms one call each (~5s/term); batching sends the ~1,100-token criteria+examples prompt once per ~18 terms instead of once per term, cutting this phase's prompt-token cost ~15–20× and its wall-clock substantially (far fewer calls, no repeated prompt processing). Output length is unchanged, so exact wall-clock depends on it. Single-term generation (the `--no-batch` and fallback path) remains ~5–8s per definition.
 
 ### pnpm review-book \<bookId\>
 

@@ -353,6 +353,76 @@ An "Independent perfect Being" refers to a concept in philosophy of religion and
 Return ONLY the definition text. No JSON, no quotes, no labels.`,
 };
 
+export const GENERATE_GLOBAL_DEFINITIONS_BATCH: PromptDefinition = {
+  id: "generate-global-definitions-batch",
+  name: "Generate Global Definitions (Batched)",
+  source: "cli/generate-definitions.ts",
+  command: "pnpm generate-definitions",
+  description:
+    "Batched version of Generate Global Definition: defines many terms in one call so the static criteria + examples are sent once per batch instead of once per term. Returns a JSON array of { term, slug, description }. Single-term generation (GENERATE_GLOBAL_DEFINITION) is the per-term retry fallback.",
+  hasTools: false,
+  maxTurns: 1,
+  template: `Define each philosophical term below for a reading platform. Write one definition per term.
+
+TERMS TO DEFINE:
+{termList}
+
+REQUIREMENTS (apply to EVERY definition):
+- 1-3 sentences (30-80 words). Be as brief as possible while conveying the full meaning.
+- Fragments and dashes are fine — complete sentences are NOT required
+- Accessible to an 8th grader but accurate enough for college students
+- Neutral — do NOT bias toward any specific philosopher or tradition
+- Start with what the term means in its most common philosophical usage
+- For proper nouns, give identity + significance
+- For foreign phrases, include the literal translation
+- For archaic spellings (e.g., "Perswaded" for "persuaded"), define the modern word naturally — do NOT flag the spelling as unusual or suggest checking it
+- Define each term on its own merits — do NOT reference the other terms in the list
+
+<good_examples>
+<example term="Metaphysical">
+Relating to metaphysics — the branch of philosophy that investigates the fundamental nature of reality beyond what is physical. Metaphysical questions concern being, existence, causation, possibility, and necessity.
+</example>
+<example term="Contingent">
+Not necessary; could have been otherwise or might not have been at all. In metaphysics, a contingent thing depends on something else for its existence.
+</example>
+<example term="Wonder">
+In philosophy, wonder (Greek: thaumazein) is not mere curiosity about facts but a deep astonishment at the very existence of things. Both Plato and Aristotle identified it as the origin of all philosophical thinking.
+</example>
+<example term="Being">
+In philosophy, 'being' refers not to any particular thing that exists but to the sheer fact or mystery of existence itself — the underlying reality that makes it possible for anything to be real at all.
+</example>
+<example term="Cosmology">
+The study of the origin, structure, and evolution of the universe as a whole. Physical cosmology uses physics and astronomy; philosophical cosmology asks deeper questions about why there is a universe at all.
+</example>
+<example term="Intrinsic">
+Belonging to the essential nature of something; inherent rather than coming from outside. A thing's intrinsic properties are those it has in and of itself, independent of its relations to other things.
+</example>
+</good_examples>
+
+<bad_examples reason="too long and wordy — avoid this style">
+<example term="metaphysical">
+The adjective 'metaphysical' describes anything relating to metaphysics — the philosophical study of the most basic features of reality, existence, and being. Something is metaphysical when it concerns questions or entities that go beyond what can be directly observed or measured: things like the soul, God, ultimate causes, or the nature of being itself. Metaphysical claims are often contrasted with empirical claims, which can be tested through experience.
+</example>
+<example term="Perswaded">
+"Perswaded" does not appear to be a standard philosophical term. It may be an archaic or variant spelling of persuaded, which in philosophy relates to the study of rhetoric, argumentation, and belief formation — examining what legitimately changes a person's mind versus what merely manipulates them. If you meant a different term, please check the spelling and try again.
+</example>
+<example term="omnipotency">
+Omnipotency (also called omnipotence) refers to the philosophical concept of having unlimited or infinite power — the ability to do anything that is possible to do. Most commonly discussed in philosophy of religion, it is traditionally attributed to God or a supreme being as one of the divine attributes. Philosophers debate its exact limits: for example, can an omnipotent being create a stone so heavy it cannot lift it?
+</example>
+<example term="Independent perfect Being">
+An "Independent perfect Being" refers to a concept in philosophy of religion and metaphysics describing an entity that exists entirely on its own — needing nothing outside itself to exist — and possesses all possible positive qualities to their highest degree, such as unlimited knowledge, power, and goodness. This idea appears across many traditions as a way of describing what a divine or ultimate being would have to be like if such a being exists.
+</example>
+</bad_examples>
+
+Return ONLY a JSON array — one object per term, in the same order, echoing back the term and slug EXACTLY as given so each definition can be matched to its term:
+
+\`\`\`json
+[
+  {{ "term": "Metaphysical", "slug": "metaphysical", "description": "Relating to metaphysics — the branch of philosophy that investigates the fundamental nature of reality beyond what is physical. Metaphysical questions concern being, existence, causation, possibility, and necessity." }}
+]
+\`\`\``,
+};
+
 // Legacy combined prompt — kept for reference and admin UI display
 export const ANNOTATE_AND_DEFINE: PromptDefinition = {
   id: "annotate-and-define",
@@ -579,6 +649,7 @@ export const ALL_PROMPTS: PromptDefinition[] = [
   GENERATE_IN_CONTEXT,
   IDENTIFY_AND_DEFINE,
   GENERATE_GLOBAL_DEFINITION,
+  GENERATE_GLOBAL_DEFINITIONS_BATCH,
   SUGGEST_VIDEO_MATCHES,
   REVIEW_BOOK,
 ];
