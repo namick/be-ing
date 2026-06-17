@@ -27,7 +27,7 @@ Built with Next.js, Convex, Clerk, and Tailwind CSS.
 
 2. In the main checkout, copy `.env.local.example` to `.env.local` and fill in your Convex and Clerk credentials.
 
-   In git worktrees, keep `.env.local` symlinked to the main checkout. `pnpm install` runs `scripts/link-env.mjs` automatically; if you need to repair it manually, run:
+   In git worktrees, keep `.env.local` symlinked to the main checkout — the gitignored secrets live only there. This is automated two ways: `pnpm install` runs `scripts/link-env.mjs` (its `postinstall` hook), and a Claude Code `SessionStart` hook (`.claude/settings.json`) runs the same linker whenever a session starts in a worktree (so it works even if `pnpm install` hasn't run there yet). The `pnpm` pipeline CLIs load `.env.local` themselves via `tsx --env-file-if-exists=.env.local`, so once the symlink exists they reach Convex without any vars exported in the shell. To repair the symlink manually:
    ```bash
    pnpm link-env
    ```
