@@ -22,6 +22,15 @@ import {
 const CLAUDE_CODE_PATH = process.env.CLAUDE_CODE_PATH || "claude";
 const MODEL = process.env.CLAUDE_MODEL || "opus";
 const QUERY_TIMEOUT_MS = 10 * 60 * 1000;
+const MAX_QUERY_RETRIES = 2;
+const RETRY_BASE_DELAY_MS = 2000;
+
+// error_max_turns fires when the model returns an empty turn (e.g. after a
+// rate-limit event) that exhausts maxTurns:1 — a clean retry resolves it.
+function isTransientQueryError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return error.message.includes(": error_max_turns");
+}
 
 const ANNOTATION_SYSTEM_PROMPT =
   "You are a philosophy text annotator for a reading platform. " +
@@ -42,6 +51,8 @@ export function shortAuthorName(fullName: string): string {
 
 /**
  * Run a query through the Claude Agent SDK with performance-optimized options.
+ * Retries up to MAX_QUERY_RETRIES times on transient SDK errors (e.g. error_max_turns
+ * caused by rate-limit-induced empty assistant turns) with exponential backoff.
  */
 async function runQuery(prompt: string, options?: {
   label?: string;
@@ -51,70 +62,90 @@ async function runQuery(prompt: string, options?: {
   persistSession?: boolean;
 }): Promise<{ result: string; sessionId: string }> {
   const tag = options?.label ? `[${options.label}]` : "";
-  const start = Date.now();
-  const elapsed = () => ((Date.now() - start) / 1000).toFixed(1);
 
-  console.log(`  ${tag} Starting query (prompt: ${prompt.length} chars)...`);
-
-  let sessionId = "";
-
-  const queryOptions: Record<string, unknown> = {
-    model: MODEL,
-    maxTurns: 1,
-    tools: [],
-    thinking: { type: "disabled" },
-    effort: options?.effort || "low",
-    settingSources: [],
-    systemPrompt: options?.systemPrompt ?? ANNOTATION_SYSTEM_PROMPT,
-    pathToClaudeCodeExecutable: CLAUDE_CODE_PATH,
-  };
-
-  if (options?.resume) {
-    queryOptions.resume = options.resume;
-  }
-
-  if (options?.persistSession === false) {
-    queryOptions.persistSession = false;
-  }
-
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    setTimeout(() => {
-      reject(new Error(`${tag} Query timed out after ${QUERY_TIMEOUT_MS / 1000}s`));
-    }, QUERY_TIMEOUT_MS);
-  });
-
-  const queryPromise = (async () => {
-    for await (const msg of query({
-      prompt,
-      options: queryOptions,
-    })) {
-      if ("session_id" in msg && msg.session_id) {
-        sessionId = msg.session_id as string;
-      }
-
-      if (msg.type === "result") {
-        if (msg.subtype === "success" && msg.result) {
-          console.log(`  ${tag} Completed in ${elapsed()}s (result: ${msg.result.length} chars)`);
-          return { result: msg.result.trim(), sessionId };
-        }
-        throw new Error(`${tag} Query failed after ${elapsed()}s: ${msg.subtype}`);
-      } else if (msg.type === "assistant") {
-        const contentLen = typeof msg.message?.content === "string"
-          ? msg.message.content.length
-          : Array.isArray(msg.message?.content)
-            ? msg.message.content.reduce((n: number, b: unknown) => n + ((b as { text?: string }).text?.length || 0), 0)
-            : 0;
-        console.log(`  ${tag} [${elapsed()}s] assistant (${contentLen} chars)`);
-      } else if (msg.type === "system") {
-        console.log(`  ${tag} [${elapsed()}s] system: ${(msg as { type: string; subtype?: string }).subtype || ""}`);
-      } else {
-        console.log(`  ${tag} [${elapsed()}s] ${msg.type}`);
-      }
+  for (let attempt = 0; attempt <= MAX_QUERY_RETRIES; attempt++) {
+    if (attempt > 0) {
+      const delayMs = RETRY_BASE_DELAY_MS * Math.pow(2, attempt - 1);
+      console.log(`  ${tag} Transient error — retrying in ${delayMs / 1000}s (attempt ${attempt + 1}/${MAX_QUERY_RETRIES + 1})...`);
+      await new Promise((r) => setTimeout(r, delayMs));
     }
-    throw new Error(`${tag} No result from Claude query after ${elapsed()}s`);
-  })();
 
-  return Promise.race([queryPromise, timeoutPromise]);
+    const start = Date.now();
+    const elapsed = () => ((Date.now() - start) / 1000).toFixed(1);
+
+    console.log(`  ${tag} Starting query (prompt: ${prompt.length} chars)...`);
+
+    let sessionId = "";
+
+    const queryOptions: Record<string, unknown> = {
+      model: MODEL,
+      maxTurns: 1,
+      tools: [],
+      thinking: { type: "disabled" },
+      effort: options?.effort || "low",
+      settingSources: [],
+      systemPrompt: options?.systemPrompt ?? ANNOTATION_SYSTEM_PROMPT,
+      pathToClaudeCodeExecutable: CLAUDE_CODE_PATH,
+    };
+
+    if (options?.resume) {
+      queryOptions.resume = options.resume;
+    }
+
+    if (options?.persistSession === false) {
+      queryOptions.persistSession = false;
+    }
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(() => {
+        reject(new Error(`${tag} Query timed out after ${QUERY_TIMEOUT_MS / 1000}s`));
+      }, QUERY_TIMEOUT_MS);
+    });
+
+    const queryPromise = (async () => {
+      for await (const msg of query({
+        prompt,
+        options: queryOptions,
+      })) {
+        if ("session_id" in msg && msg.session_id) {
+          sessionId = msg.session_id as string;
+        }
+
+        if (msg.type === "result") {
+          if (msg.subtype === "success" && msg.result) {
+            console.log(`  ${tag} Completed in ${elapsed()}s (result: ${msg.result.length} chars)`);
+            return { result: msg.result.trim(), sessionId };
+          }
+          throw new Error(`${tag} Query failed after ${elapsed()}s: ${msg.subtype}`);
+        } else if (msg.type === "assistant") {
+          const contentLen = typeof msg.message?.content === "string"
+            ? msg.message.content.length
+            : Array.isArray(msg.message?.content)
+              ? msg.message.content.reduce((n: number, b: unknown) => n + ((b as { text?: string }).text?.length || 0), 0)
+              : 0;
+          console.log(`  ${tag} [${elapsed()}s] assistant (${contentLen} chars)`);
+        } else if (msg.type === "system") {
+          console.log(`  ${tag} [${elapsed()}s] system: ${(msg as { type: string; subtype?: string }).subtype || ""}`);
+        } else {
+          console.log(`  ${tag} [${elapsed()}s] ${msg.type}`);
+        }
+      }
+      throw new Error(`${tag} No result from Claude query after ${elapsed()}s`);
+    })();
+
+    try {
+      return await Promise.race([queryPromise, timeoutPromise]);
+    } catch (error) {
+      if (attempt < MAX_QUERY_RETRIES && isTransientQueryError(error)) {
+        console.log(`  ${tag} Transient error detected: ${error instanceof Error ? error.message : String(error)}`);
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  // Unreachable — loop always returns or throws
+  throw new Error(`${tag} Exhausted retries`);
 }
 
 export class ClaudeAIProvider implements AIProvider {
