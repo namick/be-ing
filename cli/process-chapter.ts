@@ -239,6 +239,14 @@ async function processChapter(chapterId: string) {
     console.log(`  Video matches: ${videoMatches.length}`);
   } catch (error) {
     console.error("\nProcessing failed:", error);
+    // Reset to draft so a re-run starts clean instead of finding a stuck 'processing' chapter.
+    try {
+      console.log("  Resetting chapter to draft status...");
+      await client.mutation(api.cli.resetChapter, { chapterId: typedChapterId });
+      console.log("  Chapter reset to draft.");
+    } catch (resetError) {
+      console.error("  Failed to reset chapter:", resetError);
+    }
     process.exit(1);
   }
 }
