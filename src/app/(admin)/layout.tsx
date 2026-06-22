@@ -9,6 +9,7 @@ const navItems = [
   { href: "/admin/videos", label: "Videos" },
   { href: "/admin/collections", label: "Collections" },
   { href: "/admin/prompts", label: "Prompts" },
+  { href: "/admin/benchmarks", label: "Benchmarks" },
 ];
 
 export default function AdminLayout({

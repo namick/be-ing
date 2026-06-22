@@ -11,6 +11,7 @@
 import type * as aiProcess from "../aiProcess.js";
 import type * as aiProviders_mock from "../aiProviders/mock.js";
 import type * as auth from "../auth.js";
+import type * as benchmarks from "../benchmarks.js";
 import type * as books from "../books.js";
 import type * as chapters from "../chapters.js";
 import type * as cli from "../cli.js";
@@ -42,6 +43,7 @@ declare const fullApi: ApiFromModules<{
   aiProcess: typeof aiProcess;
   "aiProviders/mock": typeof aiProviders_mock;
   auth: typeof auth;
+  benchmarks: typeof benchmarks;
   books: typeof books;
   chapters: typeof chapters;
   cli: typeof cli;
