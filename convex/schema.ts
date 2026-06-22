@@ -228,4 +228,61 @@ export default defineSchema({
   })
     .index("by_chapter", ["chapterId"])
     .index("by_status", ["status"]),
+
+  benchmarkGroups: defineTable({
+    label: v.string(),
+    promptId: v.string(),
+    inputKind: v.union(
+      v.literal("chapter"),
+      v.literal("book"),
+      v.literal("fixture"),
+    ),
+    chapterId: v.optional(v.id("chapters")),
+    bookId: v.optional(v.id("books")),
+    fixtureId: v.optional(v.string()),
+    createdBy: v.string(),
+    status: v.union(
+      v.literal("running"),
+      v.literal("completed"),
+      v.literal("failed"),
+    ),
+  }).index("by_creator", ["createdBy"]),
+
+  benchmarkRuns: defineTable({
+    groupId: v.id("benchmarkGroups"),
+    provider: v.string(),
+    model: v.string(),
+    promptId: v.string(),
+    fixtureId: v.optional(v.string()),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("running"),
+      v.literal("completed"),
+      v.literal("failed"),
+    ),
+    error: v.optional(v.string()),
+    inputTokens: v.optional(v.number()),
+    outputTokens: v.optional(v.number()),
+    cacheReadTokens: v.optional(v.number()),
+    cacheWriteTokens: v.optional(v.number()),
+    reasoningTokens: v.optional(v.number()),
+    totalTokens: v.optional(v.number()),
+    turns: v.optional(v.number()),
+    durationMs: v.optional(v.number()),
+    reportedCostUsd: v.optional(v.number()),
+    estCostUsd: v.optional(v.number()),
+    promptChars: v.optional(v.number()),
+    replyChars: v.optional(v.number()),
+    grade: v.optional(v.number()),
+    gradeNote: v.optional(v.string()),
+  })
+    .index("by_group", ["groupId"])
+    .index("by_fixture", ["fixtureId"])
+    .index("by_prompt", ["promptId"]),
+
+  benchmarkRunTexts: defineTable({
+    runId: v.id("benchmarkRuns"),
+    promptText: v.string(),
+    replyText: v.optional(v.string()),
+  }).index("by_run", ["runId"]),
 });

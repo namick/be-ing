@@ -1,5 +1,5 @@
-import { query } from "@anthropic-ai/claude-agent-sdk";
 import { extractJsonArray } from "../../src/lib/ai/parse-json-response";
+import { createAgentRunner } from "../../src/lib/ai/runners/factory";
 import {
   DETECT_STRUCTURE,
   RESTRUCTURE_CHAPTERS,
@@ -8,26 +8,17 @@ import {
 } from "../../src/lib/ai/prompts";
 import { indexOfNormalized } from "./split-text";
 
-const CLAUDE_CODE_PATH = process.env.CLAUDE_CODE_PATH || "claude";
-const MODEL = process.env.CLAUDE_MODEL || "sonnet";
+// Provider/model are selectable via LLM_PROVIDER/LLM_MODEL; defaults to Claude.
+const runner = createAgentRunner(
+  process.env.LLM_PROVIDER ?? "claude",
+  process.env.LLM_MODEL,
+);
 
+// These prompts use a 3-turn budget (no system prompt) — unchanged from the
+// original import-pipeline behavior.
 async function runQuery(prompt: string): Promise<string> {
-  for await (const msg of query({
-    prompt,
-    options: {
-      model: MODEL,
-      maxTurns: 3,
-      pathToClaudeCodeExecutable: CLAUDE_CODE_PATH,
-    },
-  })) {
-    if (msg.type === "result") {
-      if (msg.subtype === "success" && msg.result) {
-        return msg.result.trim();
-      }
-      throw new Error(`Claude query failed: ${msg.subtype}`);
-    }
-  }
-  throw new Error("No result from Claude query");
+  const { finalText } = await runner.run(prompt, { maxTurns: 3 });
+  return finalText;
 }
 
 // ---------------------------------------------------------------------------

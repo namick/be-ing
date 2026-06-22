@@ -2,25 +2,36 @@
 
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api";
-import { ClaudeAIProvider } from "../src/lib/ai/claude-provider";
+import { createAIProvider } from "../src/lib/ai/provider-factory";
 import type { Id } from "../convex/_generated/dataModel";
 import { splitTextAtBoundaries } from "./lib/split-text";
 import { verifyLinks } from "./lib/verify-links";
 import { readChapterText } from "./lib/cache";
+import { resolveConvexTarget, confirmProd } from "./lib/convex-target";
 
-const CONVEX_URL = process.env.NEXT_PUBLIC_CONVEX_URL;
-if (!CONVEX_URL) {
-  console.error("Missing NEXT_PUBLIC_CONVEX_URL environment variable.");
-  console.error("Set it in .env.local or export it before running this script.");
-  process.exit(1);
+// Targets dev by default; pass --prod to write to the prod deployment.
+const target = resolveConvexTarget(process.argv);
+const client = new ConvexHttpClient(target.url);
+
+// Provider/model are selectable via --provider/--model flags (set on env so the
+// runner factory picks them up) or the LLM_PROVIDER/LLM_MODEL env vars.
+const providerFlagIdx = process.argv.indexOf("--provider");
+if (providerFlagIdx !== -1 && process.argv[providerFlagIdx + 1]) {
+  process.env.LLM_PROVIDER = process.argv[providerFlagIdx + 1];
 }
-
-const client = new ConvexHttpClient(CONVEX_URL);
-const provider = new ClaudeAIProvider();
+const modelFlagIdx = process.argv.indexOf("--model");
+if (modelFlagIdx !== -1 && process.argv[modelFlagIdx + 1]) {
+  process.env.LLM_MODEL = process.argv[modelFlagIdx + 1];
+}
+const provider = createAIProvider(
+  process.env.LLM_PROVIDER ?? "claude",
+  process.env.LLM_MODEL,
+);
 
 const BATCH_SIZE = 4;     // sections per AI call — one combined identify-and-define call per batch
 
 async function processChapter(chapterId: string) {
+  await confirmProd(target, process.argv);
   const typedChapterId = chapterId as Id<"chapters">;
 
   // 1. Fetch chapter data and book info (use local cache for rawText when available)
@@ -255,6 +266,7 @@ async function processChapter(chapterId: string) {
  * Standalone video matching: assign video styles to an already-processed chapter.
  */
 async function matchVideosOnly(chapterId: string) {
+  await confirmProd(target, process.argv);
   const typedChapterId = chapterId as Id<"chapters">;
   console.log(`Matching videos for chapter: ${chapterId}`);
 

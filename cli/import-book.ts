@@ -22,19 +22,15 @@ import {
   type StructureAnalysis,
   type BookMetadata,
 } from "./lib/structure-detector";
+import { resolveConvexTarget, confirmProd } from "./lib/convex-target";
 
 // ---------------------------------------------------------------------------
 // Environment
 // ---------------------------------------------------------------------------
 
-const CONVEX_URL = process.env.NEXT_PUBLIC_CONVEX_URL;
-if (!CONVEX_URL) {
-  console.error("Missing NEXT_PUBLIC_CONVEX_URL environment variable.");
-  console.error("Set it in .env.local or export it before running this script.");
-  process.exit(1);
-}
-
-const client = new ConvexHttpClient(CONVEX_URL);
+// Targets dev by default; pass --prod to write to the prod deployment.
+const target = resolveConvexTarget(process.argv);
+const client = new ConvexHttpClient(target.url);
 
 // ---------------------------------------------------------------------------
 // Utilities
@@ -359,6 +355,7 @@ async function parseFile(
 // ---------------------------------------------------------------------------
 
 async function importBook(): Promise<void> {
+  await confirmProd(target, process.argv);
   let gutenbergBook: GutenbergBook | null = null;
   let fileBuffer: Buffer;
   let fileFormat: string;

@@ -20,26 +20,35 @@
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { createAgentRunner } from "../src/lib/ai/runners/factory";
 import {
   GENERATE_GLOBAL_DEFINITION,
   GENERATE_GLOBAL_DEFINITIONS_BATCH,
   interpolate,
 } from "../src/lib/ai/prompts";
 import { extractJsonArray } from "../src/lib/ai/parse-json-response";
+import { resolveConvexTarget, confirmProd } from "./lib/convex-target";
 
-const CONVEX_URL = process.env.NEXT_PUBLIC_CONVEX_URL;
-if (!CONVEX_URL) {
-  console.error("Missing NEXT_PUBLIC_CONVEX_URL environment variable.");
-  process.exit(1);
+// Targets dev by default; pass --prod to write to the prod deployment.
+const target = resolveConvexTarget(process.argv);
+const client = new ConvexHttpClient(target.url);
+
+// Provider/model are selectable via --provider/--model flags (set on env so the
+// runner factory picks them up) or the LLM_PROVIDER/LLM_MODEL env vars.
+const providerFlagIdx = process.argv.indexOf("--provider");
+if (providerFlagIdx !== -1 && process.argv[providerFlagIdx + 1]) {
+  process.env.LLM_PROVIDER = process.argv[providerFlagIdx + 1];
 }
+const modelFlagIdx = process.argv.indexOf("--model");
+if (modelFlagIdx !== -1 && process.argv[modelFlagIdx + 1]) {
+  process.env.LLM_MODEL = process.argv[modelFlagIdx + 1];
+}
+const runner = createAgentRunner(
+  process.env.LLM_PROVIDER ?? "claude",
+  process.env.LLM_MODEL,
+);
 
-const client = new ConvexHttpClient(CONVEX_URL);
-const CLAUDE_CODE_PATH = process.env.CLAUDE_CODE_PATH || "claude";
-const MODEL = process.env.CLAUDE_MODEL || "opus";
 const BATCH_SIZE = Number(process.env.DEFINITION_BATCH_SIZE) || 18;
-const SINGLE_TIMEOUT_MS = 2 * 60 * 1000;
-const BATCH_TIMEOUT_MS = 5 * 60 * 1000;
 
 const SYSTEM_PROMPT =
   "You are a philosophy encyclopedia author writing accessible definitions. " +
@@ -56,49 +65,15 @@ interface Stub {
   description: string;
 }
 
-/** Run a single Claude query with a timeout, returning the trimmed text result. */
-async function runQuery(
-  prompt: string,
-  systemPrompt: string,
-  timeoutMs: number,
-  label: string,
-): Promise<string> {
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    setTimeout(() => reject(new Error(`Timed out: ${label}`)), timeoutMs);
-  });
-
-  const queryPromise = (async () => {
-    let result = "";
-    for await (const msg of query({
-      prompt,
-      options: {
-        model: MODEL,
-        maxTurns: 1,
-        tools: [],
-        thinking: { type: "disabled" },
-        effort: "low",
-        settingSources: [],
-        systemPrompt,
-        pathToClaudeCodeExecutable: CLAUDE_CODE_PATH,
-        persistSession: false,
-      },
-    })) {
-      if (msg.type === "result" && msg.subtype === "success" && msg.result) {
-        result = msg.result.trim();
-      }
-    }
-    if (!result) throw new Error(`No result: ${label}`);
-    return result;
-  })();
-
-  return Promise.race([queryPromise, timeoutPromise]);
-}
-
 /** Generate a definition for a single term (the per-term retry + --no-batch path). */
 async function generateDefinition(term: string): Promise<string> {
   const prompt = interpolate(GENERATE_GLOBAL_DEFINITION.template, { term });
   const start = Date.now();
-  const definition = await runQuery(prompt, SYSTEM_PROMPT, SINGLE_TIMEOUT_MS, `single "${term}"`);
+  const { finalText: definition } = await runner.run(prompt, {
+    systemPrompt: SYSTEM_PROMPT,
+    effort: "low",
+    label: `single "${term}"`,
+  });
   const elapsed = ((Date.now() - start) / 1000).toFixed(1);
   console.log(`    [${elapsed}s] ${term} (${definition.length} chars)`);
   return definition;
@@ -113,12 +88,11 @@ async function generateDefinitionsBatch(batch: Stub[]): Promise<Map<string, stri
   const termList = batch.map((s) => `- "${s.term}" (slug: ${s.slug})`).join("\n");
   const prompt = interpolate(GENERATE_GLOBAL_DEFINITIONS_BATCH.template, { termList });
   const start = Date.now();
-  const result = await runQuery(
-    prompt,
-    BATCH_SYSTEM_PROMPT,
-    BATCH_TIMEOUT_MS,
-    `batch of ${batch.length}`,
-  );
+  const { finalText: result } = await runner.run(prompt, {
+    systemPrompt: BATCH_SYSTEM_PROMPT,
+    effort: "low",
+    label: `batch of ${batch.length}`,
+  });
   const elapsed = ((Date.now() - start) / 1000).toFixed(1);
 
   const items = extractJsonArray(result) as Array<{
@@ -158,6 +132,8 @@ async function generateDefinitionsBatch(batch: Stub[]): Promise<Map<string, stri
 async function main() {
   const dryRun = process.argv.includes("--dry-run");
   const noBatch = process.argv.includes("--no-batch");
+
+  if (!dryRun) await confirmProd(target, process.argv);
 
   console.log("Fetching stub definitions...");
   const stubs = (await client.query(api.cli.getStubDefinitions, {})) as Stub[];

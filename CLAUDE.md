@@ -16,4 +16,5 @@ Reference docs for AI agents working on this project. Read the relevant file bef
 | `clerk.md` | Clerk auth integration guide — proxy.ts setup, ClerkProvider, keyless mode, Convex JWT template |
 | `video-system-plan.md` | Video system architecture — three-table model (styles → prompts → videos), variety algorithm, disable support, Vercel Blob storage, upload CLI, migration script |
 | `bulk-import-plan.md` | Bulk import pipeline — data sources (Gutenberg, Standard Ebooks), processing workflow, scale strategy |
+| `multi-provider-benchmarking.md` | Multi-provider LLM support (Claude/Codex/OpenRouter) via the `AgentRunner` abstraction + the `/admin/benchmarks` UI and `pnpm benchmark` CLI. Read before touching `src/lib/ai/runners/`, `src/lib/benchmark/`, or provider switching. Local-only. |
 | `tmp/` | Scratch files — processing redesign notes, test book lists (not authoritative) |

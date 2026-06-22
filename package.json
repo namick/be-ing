@@ -6,6 +6,7 @@
     "postinstall": "node scripts/link-env.mjs",
     "link-env": "node scripts/link-env.mjs",
     "dev": "next dev",
+    "dev:prod": "node scripts/dev-prod.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -19,17 +20,20 @@
     "upload-video": "tsx --env-file-if-exists=.env.local cli/upload-video.ts",
     "sync-to-prod": "tsx --env-file-if-exists=.env.local cli/sync-to-prod.ts",
     "test-definitions": "tsx --env-file-if-exists=.env.local cli/test-definitions.ts",
-    "migrate-video-styles": "tsx --env-file-if-exists=.env.local cli/migrate-video-styles.ts"
+    "migrate-video-styles": "tsx --env-file-if-exists=.env.local cli/migrate-video-styles.ts",
+    "benchmark": "tsx --env-file-if-exists=.env.local cli/benchmark.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.76",
     "@clerk/nextjs": "^7.0.4",
+    "@openai/codex-sdk": "^0.141.0",
     "@tailwindcss/typography": "^0.5.19",
     "@vercel/blob": "^2.3.1",
     "cheerio": "^1.2.0",
     "convex": "1.33.1",
     "jszip": "^3.10.1",
     "next": "16.1.6",
+    "openai": "^6.44.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-markdown": "^10.1.0"
