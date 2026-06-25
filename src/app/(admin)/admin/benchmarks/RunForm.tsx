@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
@@ -17,11 +17,60 @@ type ProviderRow = {
   model: string;
 };
 
+const CLAUDE_MODELS = [
+  "claude-fable-5",
+  "claude-opus-4-8",
+  "claude-sonnet-4-6",
+  "claude-haiku-4-5",
+  "opus",
+  "sonnet",
+  "haiku",
+];
+
+const CODEX_MODELS = [
+  "gpt-5.5",
+  "gpt-5.5-pro",
+  "gpt-5.4",
+  "gpt-5.4-mini",
+  "gpt-5.4-nano",
+  "gpt-5.3-codex",
+  "codex-mini-latest",
+  "o3",
+];
+
 const DEFAULT_PROVIDERS: ProviderRow[] = [
-  { provider: "claude", enabled: true, model: "opus" },
-  { provider: "codex", enabled: false, model: "gpt-5-codex" },
+  { provider: "claude", enabled: true, model: "claude-opus-4-8" },
+  { provider: "codex", enabled: false, model: "gpt-5.5" },
   { provider: "openrouter", enabled: false, model: "openai/gpt-5" },
 ];
+
+const OPENROUTER_HISTORY_KEY = "openrouter-model-history";
+const OPENROUTER_HISTORY_MAX = 15;
+
+function useOpenRouterHistory(): [string[], (model: string) => void] {
+  const [history, setHistory] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(OPENROUTER_HISTORY_KEY) ?? "[]");
+    } catch {
+      return [];
+    }
+  });
+
+  const add = useCallback((model: string) => {
+    const slug = model.trim();
+    if (!slug) return;
+    setHistory((prev) => {
+      const next = [slug, ...prev.filter((m) => m !== slug)].slice(
+        0,
+        OPENROUTER_HISTORY_MAX,
+      );
+      localStorage.setItem(OPENROUTER_HISTORY_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  return [history, add];
+}
 
 function promptName(promptId: string): string {
   return ALL_PROMPTS.find((p) => p.id === promptId)?.name ?? promptId;
@@ -34,13 +83,20 @@ function promptCommand(promptId: string): string {
 function ProviderMatrix({
   rows,
   setRows,
+  openRouterHistory,
 }: {
   rows: ProviderRow[];
   setRows: (rows: ProviderRow[]) => void;
+  openRouterHistory: string[];
 }) {
   function update(i: number, patch: Partial<ProviderRow>) {
     setRows(rows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   }
+
+  const modelOptions: Record<string, string[]> = {
+    claude: CLAUDE_MODELS,
+    codex: CODEX_MODELS,
+  };
 
   return (
     <div>
@@ -59,13 +115,34 @@ function ProviderMatrix({
               />
               <span className="font-mono">{row.provider}</span>
             </label>
-            <input
-              value={row.model}
-              onChange={(e) => update(i, { model: e.target.value })}
-              disabled={!row.enabled}
-              placeholder="model"
-              className="flex-1 rounded-md border border-stone-300 px-3 py-1.5 font-mono text-sm text-stone-800 focus:border-stone-500 focus:outline-none disabled:bg-stone-50 disabled:text-stone-400"
-            />
+            {modelOptions[row.provider] ? (
+              <select
+                value={row.model}
+                onChange={(e) => update(i, { model: e.target.value })}
+                disabled={!row.enabled}
+                className="flex-1 rounded-md border border-stone-300 px-3 py-1.5 font-mono text-sm text-stone-800 focus:border-stone-500 focus:outline-none disabled:bg-stone-50 disabled:text-stone-400"
+              >
+                {modelOptions[row.provider].map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+            ) : (
+              <>
+                <input
+                  list="openrouter-history"
+                  value={row.model}
+                  onChange={(e) => update(i, { model: e.target.value })}
+                  disabled={!row.enabled}
+                  placeholder="openrouter model slug (e.g. openai/gpt-5)"
+                  className="flex-1 rounded-md border border-stone-300 px-3 py-1.5 font-mono text-sm text-stone-800 focus:border-stone-500 focus:outline-none disabled:bg-stone-50 disabled:text-stone-400"
+                />
+                <datalist id="openrouter-history">
+                  {openRouterHistory.map((m) => (
+                    <option key={m} value={m} />
+                  ))}
+                </datalist>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -93,6 +170,8 @@ export function RunForm() {
   const [fixtureId, setFixtureId] = useState<string>("");
   const [bookId, setBookId] = useState<string>("");
   const [chapterId, setChapterId] = useState<string>("");
+
+  const [openRouterHistory, addToOpenRouterHistory] = useOpenRouterHistory();
 
   const [providers, setProviders] =
     useState<ProviderRow[]>(DEFAULT_PROVIDERS);
@@ -168,6 +247,11 @@ export function RunForm() {
   }
 
   async function submit(body: Record<string, unknown>) {
+    // Persist any OpenRouter model slug that was used.
+    const usedProviders = (body.providers ?? []) as ProviderRow[];
+    for (const p of usedProviders) {
+      if (p.provider === "openrouter" && p.model) addToOpenRouterHistory(p.model);
+    }
     setSubmitting(true);
     setError("");
     setGroupIds([]);
@@ -336,7 +420,7 @@ export function RunForm() {
               </div>
             )}
 
-            <ProviderMatrix rows={providers} setRows={setProviders} />
+            <ProviderMatrix rows={providers} setRows={setProviders} openRouterHistory={openRouterHistory} />
 
             <div className="flex items-center gap-3 pt-2">
               <button
@@ -370,7 +454,7 @@ export function RunForm() {
               </select>
             </div>
 
-            <ProviderMatrix rows={suiteProviders} setRows={setSuiteProviders} />
+            <ProviderMatrix rows={suiteProviders} setRows={setSuiteProviders} openRouterHistory={openRouterHistory} />
 
             <div className="flex items-center gap-3 pt-2">
               <button

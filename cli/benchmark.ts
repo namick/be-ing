@@ -16,7 +16,7 @@
  * --providers is a comma-separated list of provider:model pairs. The model is
  * optional for claude/codex (each falls back to its own env/default); OpenRouter
  * requires an explicit slug. Examples:
- *   --providers claude:opus,openrouter:openai/gpt-5,codex:gpt-5-codex
+ *   --providers claude:opus,openrouter:openai/gpt-5,codex:codex-mini-latest
  *   --providers claude,codex
  *
  * Examples:

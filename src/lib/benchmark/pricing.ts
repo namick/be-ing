@@ -19,21 +19,49 @@ export const MODEL_PRICING: Record<
   { inputPerMtok: number; outputPerMtok: number }
 > = {
   // ── Anthropic Claude ──────────────────────────────────────────────────────
-  // Bare names accepted by the Claude/Codex runners.
+  // Bare names accepted by the Claude runner (maps to current model family).
   opus: { inputPerMtok: 15, outputPerMtok: 75 },
   sonnet: { inputPerMtok: 3, outputPerMtok: 15 },
   haiku: { inputPerMtok: 0.8, outputPerMtok: 4 },
+  // Full model IDs (claude-runner returns the actual model id in usage).
+  "claude-fable-5": { inputPerMtok: 10, outputPerMtok: 50 },
+  "claude-opus-4-8": { inputPerMtok: 15, outputPerMtok: 75 },
+  "claude-opus-4-7": { inputPerMtok: 15, outputPerMtok: 75 },
+  "claude-sonnet-4-6": { inputPerMtok: 3, outputPerMtok: 15 },
+  "claude-haiku-4-5": { inputPerMtok: 0.8, outputPerMtok: 4 },
+  "claude-haiku-4-5-20251001": { inputPerMtok: 0.8, outputPerMtok: 4 },
   // OpenRouter slugs for the same models.
+  "anthropic/claude-fable-5": { inputPerMtok: 10, outputPerMtok: 50 },
   "anthropic/claude-opus-4": { inputPerMtok: 15, outputPerMtok: 75 },
+  "anthropic/claude-opus-4-8": { inputPerMtok: 15, outputPerMtok: 75 },
   "anthropic/claude-sonnet-4": { inputPerMtok: 3, outputPerMtok: 15 },
+  "anthropic/claude-sonnet-4-6": { inputPerMtok: 3, outputPerMtok: 15 },
   "anthropic/claude-3.5-haiku": { inputPerMtok: 0.8, outputPerMtok: 4 },
+  "anthropic/claude-haiku-4-5": { inputPerMtok: 0.8, outputPerMtok: 4 },
 
   // ── OpenAI ────────────────────────────────────────────────────────────────
-  "gpt-5": { inputPerMtok: 1.25, outputPerMtok: 10 },
-  "gpt-5-codex": { inputPerMtok: 1.25, outputPerMtok: 10 },
-  "gpt-5-mini": { inputPerMtok: 0.25, outputPerMtok: 2 },
-  "openai/gpt-5": { inputPerMtok: 1.25, outputPerMtok: 10 },
-  "openai/gpt-5-mini": { inputPerMtok: 0.25, outputPerMtok: 2 },
+  // Codex subscription runner (no per-call cost reported — used for EST $ col).
+  "gpt-5.5": { inputPerMtok: 5, outputPerMtok: 30 },
+  "gpt-5.5-pro": { inputPerMtok: 30, outputPerMtok: 180 },
+  "gpt-5.4": { inputPerMtok: 2.5, outputPerMtok: 15 },
+  "gpt-5.4-mini": { inputPerMtok: 0.5, outputPerMtok: 3 },
+  "gpt-5.4-nano": { inputPerMtok: 0.1, outputPerMtok: 0.5 },
+  "gpt-5.3-codex": { inputPerMtok: 1.5, outputPerMtok: 6 },
+  "codex-mini-latest": { inputPerMtok: 1.5, outputPerMtok: 6 },
+  "o3": { inputPerMtok: 10, outputPerMtok: 40 },
+  "o4-mini": { inputPerMtok: 1.1, outputPerMtok: 4.4 },
+  // OpenRouter slugs.
+  "gpt-5": { inputPerMtok: 5, outputPerMtok: 25 },
+  "gpt-5-mini": { inputPerMtok: 0.5, outputPerMtok: 2 },
+  "openai/gpt-5": { inputPerMtok: 5, outputPerMtok: 25 },
+  "openai/gpt-5-mini": { inputPerMtok: 0.5, outputPerMtok: 2 },
+  "openai/gpt-5.5": { inputPerMtok: 5, outputPerMtok: 30 },
+  "openai/gpt-5.4": { inputPerMtok: 2.5, outputPerMtok: 15 },
+  "openai/gpt-4o": { inputPerMtok: 2.5, outputPerMtok: 10 },
+  "openai/gpt-4.1": { inputPerMtok: 2, outputPerMtok: 8 },
+  "openai/gpt-4.1-mini": { inputPerMtok: 0.4, outputPerMtok: 1.6 },
+  "openai/o3": { inputPerMtok: 10, outputPerMtok: 40 },
+  "openai/o4-mini": { inputPerMtok: 1.1, outputPerMtok: 4.4 },
 
   // ── Google Gemini ─────────────────────────────────────────────────────────
   "gemini-2.5-pro": { inputPerMtok: 1.25, outputPerMtok: 10 },
