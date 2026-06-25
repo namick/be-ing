@@ -2,15 +2,13 @@
 
 import { useState } from "react";
 import { RunForm } from "./RunForm";
-import { FixtureCompare } from "./FixtureCompare";
-import { Leaderboard } from "./Leaderboard";
+import { Fixtures } from "./Fixtures";
 
-type Tab = "run" | "fixtures" | "leaderboard";
+type Tab = "run" | "fixtures";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "run", label: "Run" },
   { id: "fixtures", label: "Fixtures" },
-  { id: "leaderboard", label: "Leaderboard" },
 ];
 
 export default function BenchmarksPage() {
@@ -44,8 +42,7 @@ export default function BenchmarksPage() {
 
       <div className="mt-6">
         {tab === "run" && <RunForm />}
-        {tab === "fixtures" && <FixtureCompare />}
-        {tab === "leaderboard" && <Leaderboard />}
+        {tab === "fixtures" && <Fixtures />}
       </div>
     </div>
   );

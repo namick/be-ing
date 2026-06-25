@@ -1,76 +1,21 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { ALL_PROMPTS } from "@/lib/ai/prompts";
 import { TASKS, getTask, type BenchmarkInputKind } from "@/lib/benchmark/tasks";
-import { FIXTURES, listSuites } from "@/lib/benchmark/fixtures";
+import {
+  DEFAULT_PROVIDERS,
+  ProviderMatrix,
+  enabledProviders,
+  useOpenRouterHistory,
+  type ProviderRow,
+} from "./providers";
 import { ResultsView } from "./ResultsView";
 
 type Mode = "comparison" | "suite";
-
-type ProviderRow = {
-  provider: "claude" | "codex" | "openrouter";
-  enabled: boolean;
-  model: string;
-};
-
-const CLAUDE_MODELS = [
-  "claude-fable-5",
-  "claude-opus-4-8",
-  "claude-sonnet-4-6",
-  "claude-haiku-4-5",
-  "opus",
-  "sonnet",
-  "haiku",
-];
-
-const CODEX_MODELS = [
-  "gpt-5.5",
-  "gpt-5.5-pro",
-  "gpt-5.4",
-  "gpt-5.4-mini",
-  "gpt-5.4-nano",
-  "gpt-5.3-codex",
-  "codex-mini-latest",
-  "o3",
-];
-
-const DEFAULT_PROVIDERS: ProviderRow[] = [
-  { provider: "claude", enabled: true, model: "claude-opus-4-8" },
-  { provider: "codex", enabled: false, model: "gpt-5.5" },
-  { provider: "openrouter", enabled: false, model: "openai/gpt-5" },
-];
-
-const OPENROUTER_HISTORY_KEY = "openrouter-model-history";
-const OPENROUTER_HISTORY_MAX = 15;
-
-function useOpenRouterHistory(): [string[], (model: string) => void] {
-  const [history, setHistory] = useState<string[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(OPENROUTER_HISTORY_KEY) ?? "[]");
-    } catch {
-      return [];
-    }
-  });
-
-  const add = useCallback((model: string) => {
-    const slug = model.trim();
-    if (!slug) return;
-    setHistory((prev) => {
-      const next = [slug, ...prev.filter((m) => m !== slug)].slice(
-        0,
-        OPENROUTER_HISTORY_MAX,
-      );
-      localStorage.setItem(OPENROUTER_HISTORY_KEY, JSON.stringify(next));
-      return next;
-    });
-  }, []);
-
-  return [history, add];
-}
 
 function promptName(promptId: string): string {
   return ALL_PROMPTS.find((p) => p.id === promptId)?.name ?? promptId;
@@ -78,82 +23,6 @@ function promptName(promptId: string): string {
 
 function promptCommand(promptId: string): string {
   return ALL_PROMPTS.find((p) => p.id === promptId)?.command ?? "other";
-}
-
-function ProviderMatrix({
-  rows,
-  setRows,
-  openRouterHistory,
-}: {
-  rows: ProviderRow[];
-  setRows: (rows: ProviderRow[]) => void;
-  openRouterHistory: string[];
-}) {
-  function update(i: number, patch: Partial<ProviderRow>) {
-    setRows(rows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
-  }
-
-  const modelOptions: Record<string, string[]> = {
-    claude: CLAUDE_MODELS,
-    codex: CODEX_MODELS,
-  };
-
-  return (
-    <div>
-      <label className="mb-1 block text-xs font-medium text-stone-600">
-        Providers
-      </label>
-      <div className="space-y-2">
-        {rows.map((row, i) => (
-          <div key={row.provider} className="flex items-center gap-3">
-            <label className="flex w-32 items-center gap-2 text-sm text-stone-700">
-              <input
-                type="checkbox"
-                checked={row.enabled}
-                onChange={(e) => update(i, { enabled: e.target.checked })}
-                className="h-4 w-4 rounded border-stone-300"
-              />
-              <span className="font-mono">{row.provider}</span>
-            </label>
-            {modelOptions[row.provider] ? (
-              <select
-                value={row.model}
-                onChange={(e) => update(i, { model: e.target.value })}
-                disabled={!row.enabled}
-                className="flex-1 rounded-md border border-stone-300 px-3 py-1.5 font-mono text-sm text-stone-800 focus:border-stone-500 focus:outline-none disabled:bg-stone-50 disabled:text-stone-400"
-              >
-                {modelOptions[row.provider].map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
-            ) : (
-              <>
-                <input
-                  list="openrouter-history"
-                  value={row.model}
-                  onChange={(e) => update(i, { model: e.target.value })}
-                  disabled={!row.enabled}
-                  placeholder="openrouter model slug (e.g. openai/gpt-5)"
-                  className="flex-1 rounded-md border border-stone-300 px-3 py-1.5 font-mono text-sm text-stone-800 focus:border-stone-500 focus:outline-none disabled:bg-stone-50 disabled:text-stone-400"
-                />
-                <datalist id="openrouter-history">
-                  {openRouterHistory.map((m) => (
-                    <option key={m} value={m} />
-                  ))}
-                </datalist>
-              </>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function enabledProviders(rows: ProviderRow[]) {
-  return rows
-    .filter((r) => r.enabled && r.model.trim())
-    .map((r) => ({ provider: r.provider, model: r.model.trim() }));
 }
 
 export function RunForm() {
@@ -177,14 +46,20 @@ export function RunForm() {
     useState<ProviderRow[]>(DEFAULT_PROVIDERS);
 
   // Suite state
-  const suites = useMemo(() => listSuites(), []);
-  const [suite, setSuite] = useState<string>(suites[0] ?? "");
+  const [suite, setSuite] = useState<string>("");
   const [suiteProviders, setSuiteProviders] =
     useState<ProviderRow[]>(DEFAULT_PROVIDERS);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [groupIds, setGroupIds] = useState<Id<"benchmarkGroups">[]>([]);
+
+  // Fixtures + suites are DB-backed now (not the version-controlled seed array).
+  const allFixtures = useQuery(api.benchmarks.listFixtures, {});
+  const suites = useMemo(
+    () => Array.from(new Set((allFixtures ?? []).map((f) => f.suite))).sort(),
+    [allFixtures],
+  );
 
   const books = useQuery(api.books.listAll, {});
   const chapters = useQuery(
@@ -202,7 +77,9 @@ export function RunForm() {
     setGroupIds([]);
   }
 
-  const fixtureOptions = FIXTURES.filter((f) => f.promptId === promptId);
+  const fixtureOptions = (allFixtures ?? []).filter(
+    (f) => f.promptId === promptId,
+  );
 
   // Group benchmarkable prompts by command for the task picker (like prompts page).
   const groupedTasks = useMemo(() => {
@@ -367,7 +244,7 @@ export function RunForm() {
                 >
                   <option value="">Select a fixture…</option>
                   {fixtureOptions.map((f) => (
-                    <option key={f.id} value={f.id}>
+                    <option key={f.slug} value={f.slug}>
                       {f.label}
                     </option>
                   ))}
@@ -446,6 +323,7 @@ export function RunForm() {
                 onChange={(e) => setSuite(e.target.value)}
                 className={selectClass}
               >
+                <option value="">Select a suite…</option>
                 {suites.map((s) => (
                   <option key={s} value={s}>
                     {s}

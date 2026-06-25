@@ -636,6 +636,29 @@ export function interpolate(template: string, vars: Record<string, string>): str
     .replace(/\x01/g, '}');    // restore }
 }
 
+/**
+ * Extract the {placeholder} variable names a template requires, in first-seen
+ * order, deduped. Mirrors interpolate()'s brace handling: literal {{ }} (used
+ * for JSON examples inside templates) are ignored, so only real template
+ * variables are returned. Used to render task-aware benchmark-fixture forms and
+ * to validate that a fixture supplies every variable its prompt needs.
+ */
+export function extractPlaceholders(template: string): string[] {
+  const scrubbed = template
+    .replace(/\{\{/g, '\x00')  // hide literal {{
+    .replace(/\}\}/g, '\x01'); // hide literal }}
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const match of scrubbed.matchAll(/\{(\w+)\}/g)) {
+    const name = match[1];
+    if (!seen.has(name)) {
+      seen.add(name);
+      names.push(name);
+    }
+  }
+  return names;
+}
+
 // ---------------------------------------------------------------------------
 // All prompts — for the admin UI
 // ---------------------------------------------------------------------------

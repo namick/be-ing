@@ -22,7 +22,9 @@
     "sync-to-prod": "tsx --env-file-if-exists=.env.local cli/sync-to-prod.ts",
     "test-definitions": "tsx --env-file-if-exists=.env.local cli/test-definitions.ts",
     "migrate-video-styles": "tsx --env-file-if-exists=.env.local cli/migrate-video-styles.ts",
-    "benchmark": "tsx --env-file-if-exists=.env.local cli/benchmark.ts"
+    "benchmark": "tsx --env-file-if-exists=.env.local cli/benchmark.ts",
+    "seed-fixtures": "tsx --env-file-if-exists=.env.local cli/seed-fixtures.ts",
+    "seed-book-fixtures": "tsx --env-file-if-exists=.env.local cli/seed-book-fixtures.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.76",

@@ -285,4 +285,18 @@ export default defineSchema({
     promptText: v.string(),
     replyText: v.optional(v.string()),
   }).index("by_run", ["runId"]),
+
+  benchmarkFixtures: defineTable({
+    slug: v.string(), // stable, unique; equals legacy fixtureId
+    promptId: v.string(), // the benchmark task/prompt this exercises
+    suite: v.string(), // logical grouping
+    label: v.string(), // human-readable label
+    vars: v.record(v.string(), v.string()), // template variables (placeholder -> value)
+    note: v.optional(v.string()),
+    archived: v.optional(v.boolean()),
+    createdBy: v.string(),
+  })
+    .index("by_slug", ["slug"])
+    .index("by_prompt", ["promptId"])
+    .index("by_suite", ["suite"]),
 });

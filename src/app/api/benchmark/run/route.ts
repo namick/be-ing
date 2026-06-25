@@ -4,7 +4,6 @@ import { ConvexHttpClient } from "convex/browser";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { runBenchmark, type ProviderSpec } from "@/lib/benchmark/run-benchmark";
-import { fixturesInSuite } from "@/lib/benchmark/fixtures";
 
 /**
  * Benchmark trigger (route handler).
@@ -60,7 +59,9 @@ export async function POST(req: Request) {
 
   // ── Suite: one group per fixture, created up front ────────────────────────
   if (body.suite) {
-    const fixtures = fixturesInSuite(body.suite);
+    const fixtures = await client.query(api.benchmarks.listFixturesBySuite, {
+      suite: body.suite,
+    });
     if (fixtures.length === 0) {
       return Response.json(
         { error: `No fixtures in suite "${body.suite}"` },
@@ -75,7 +76,7 @@ export async function POST(req: Request) {
             label: `${f.promptId} — ${f.label}`,
             promptId: f.promptId,
             inputKind: "fixture" as const,
-            fixtureId: f.id,
+            fixtureId: f.slug,
             createdBy,
           })
           .then((groupId) => ({ fixture: f, groupId })),
@@ -88,7 +89,7 @@ export async function POST(req: Request) {
           groupId,
           promptId: fixture.promptId,
           inputKind: "fixture",
-          fixtureId: fixture.id,
+          fixtureId: fixture.slug,
           providers,
           createdBy,
           label: `${fixture.promptId} — ${fixture.label}`,

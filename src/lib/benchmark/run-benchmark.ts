@@ -15,11 +15,6 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { createAgentRunner } from "../ai/runners/factory";
 import { ALL_PROMPTS, interpolate } from "../ai/prompts";
 import { getTask } from "./tasks";
-import {
-  getFixture,
-  fixturesInSuite,
-  type Fixture,
-} from "./fixtures";
 import { estCostUsd } from "./pricing";
 
 export type ProviderSpec = { provider: string; model: string };
@@ -90,10 +85,18 @@ export async function runBenchmark(
     inputLabel = `${chapter.book.title} (chapter)`;
   } else if (opts.inputKind === "fixture") {
     if (!opts.fixtureId) throw new Error("fixtureId required for fixture input.");
-    const fixture = getFixture(opts.fixtureId);
+    const fixture = await client.query(api.benchmarks.getFixtureBySlug, {
+      slug: opts.fixtureId,
+    });
     if (!fixture) throw new Error(`Unknown fixtureId "${opts.fixtureId}".`);
-    ctx.fixture = fixture;
-    inputLabel = `fixture ${fixture.id}`;
+    ctx.fixture = {
+      id: fixture.slug,
+      suite: fixture.suite,
+      promptId: fixture.promptId,
+      label: fixture.label,
+      vars: fixture.vars,
+    };
+    inputLabel = `fixture ${fixture.slug}`;
   } else {
     // book
     if (!opts.bookId) throw new Error("bookId required for book input.");
@@ -189,7 +192,9 @@ export async function runSuite(
   opts: RunSuiteOptions,
 ): Promise<Id<"benchmarkGroups">[]> {
   const client = makeClient(opts.client);
-  const fixtures: Fixture[] = fixturesInSuite(opts.suite);
+  const fixtures = await client.query(api.benchmarks.listFixturesBySuite, {
+    suite: opts.suite,
+  });
   if (fixtures.length === 0) {
     throw new Error(`No fixtures found in suite "${opts.suite}".`);
   }
@@ -199,7 +204,7 @@ export async function runSuite(
     const groupId = await runBenchmark({
       promptId: fixture.promptId,
       inputKind: "fixture",
-      fixtureId: fixture.id,
+      fixtureId: fixture.slug,
       providers: opts.providers,
       createdBy: opts.createdBy,
       label: `${fixture.promptId} — ${fixture.label}`,

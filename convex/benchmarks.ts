@@ -348,3 +348,221 @@ export const getChapterForBenchmark = query({
     };
   },
 });
+
+// ---------------------------------------------------------------------------
+// Benchmark fixtures (DB-backed)
+//
+// Fixtures are keyed by a stable `slug` that EQUALS the legacy fixtureId string
+// stored on benchmarkRuns.fixtureId — so existing runs stay linked with no data
+// migration. Reads are open (like the queries above); the browser-called
+// mutations gate with requireAdmin (like setGrade); seedFixtures is unauth'd for
+// the local CLI seed (like createGroup).
+// ---------------------------------------------------------------------------
+
+const benchmarkFixtureValidator = v.object({
+  _id: v.id("benchmarkFixtures"),
+  _creationTime: v.number(),
+  slug: v.string(),
+  promptId: v.string(),
+  suite: v.string(),
+  label: v.string(),
+  vars: v.record(v.string(), v.string()),
+  note: v.optional(v.string()),
+  archived: v.optional(v.boolean()),
+  createdBy: v.string(),
+});
+
+/** kebab-case a label: lowercase, non-alphanumeric runs -> "-", trim "-". */
+function slugify(input: string): string {
+  const slug = input
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || "fixture";
+}
+
+export const listFixtures = query({
+  args: { includeArchived: v.optional(v.boolean()) },
+  returns: v.array(benchmarkFixtureValidator),
+  handler: async (ctx, args) => {
+    const fixtures = await ctx.db.query("benchmarkFixtures").collect();
+    if (args.includeArchived) return fixtures;
+    return fixtures.filter((f) => !f.archived);
+  },
+});
+
+export const getFixtureBySlug = query({
+  args: { slug: v.string() },
+  returns: v.union(benchmarkFixtureValidator, v.null()),
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("benchmarkFixtures")
+      .withIndex("by_slug", (q) => q.eq("slug", args.slug))
+      .first();
+  },
+});
+
+export const listFixturesBySuite = query({
+  args: { suite: v.string() },
+  returns: v.array(benchmarkFixtureValidator),
+  handler: async (ctx, args) => {
+    const fixtures = await ctx.db
+      .query("benchmarkFixtures")
+      .withIndex("by_suite", (q) => q.eq("suite", args.suite))
+      .collect();
+    return fixtures.filter((f) => !f.archived);
+  },
+});
+
+// browser-called — gate with requireAdmin, like setGrade
+export const createFixture = mutation({
+  args: {
+    promptId: v.string(),
+    suite: v.string(),
+    label: v.string(),
+    vars: v.record(v.string(), v.string()),
+    slug: v.optional(v.string()),
+    note: v.optional(v.string()),
+  },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const createdBy = await requireAdmin(ctx);
+
+    const promptId = args.promptId.trim();
+    const suite = args.suite.trim();
+    const label = args.label.trim();
+    if (!promptId) throw new Error("promptId is required");
+    if (!suite) throw new Error("suite is required");
+    if (!label) throw new Error("label is required");
+
+    // Compute the base slug: provided (trimmed) wins, else kebab-case the label.
+    const provided = args.slug?.trim();
+    const baseSlug = provided ? provided : slugify(label);
+
+    // Ensure uniqueness via by_slug: append -2, -3, ... until free.
+    let slug = baseSlug;
+    let suffix = 2;
+    while (
+      await ctx.db
+        .query("benchmarkFixtures")
+        .withIndex("by_slug", (q) => q.eq("slug", slug))
+        .first()
+    ) {
+      slug = `${baseSlug}-${suffix}`;
+      suffix += 1;
+    }
+
+    await ctx.db.insert("benchmarkFixtures", {
+      slug,
+      promptId,
+      suite,
+      label,
+      vars: args.vars,
+      note: args.note,
+      createdBy,
+    });
+    return slug;
+  },
+});
+
+// browser-called — gate with requireAdmin, like setGrade
+export const updateFixture = mutation({
+  args: {
+    fixtureId: v.id("benchmarkFixtures"),
+    label: v.optional(v.string()),
+    suite: v.optional(v.string()),
+    note: v.optional(v.string()),
+    vars: v.optional(v.record(v.string(), v.string())),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+
+    const fixture = await ctx.db.get(args.fixtureId);
+    if (!fixture) throw new Error("Fixture not found");
+
+    // Changing the input (vars) would invalidate any historical runs keyed to
+    // this fixture's slug, so it's only allowed before the first run exists.
+    if (args.vars !== undefined) {
+      const existingRun = await ctx.db
+        .query("benchmarkRuns")
+        .withIndex("by_fixture", (q) => q.eq("fixtureId", fixture.slug))
+        .first();
+      if (existingRun) {
+        throw new Error(
+          "Cannot change the input of a fixture that already has runs — duplicate it as a new fixture instead.",
+        );
+      }
+    }
+
+    // Patch only the provided fields. slug and promptId are immutable.
+    const patch: {
+      label?: string;
+      suite?: string;
+      note?: string;
+      vars?: Record<string, string>;
+    } = {};
+    if (args.label !== undefined) patch.label = args.label;
+    if (args.suite !== undefined) patch.suite = args.suite;
+    if (args.note !== undefined) patch.note = args.note;
+    if (args.vars !== undefined) patch.vars = args.vars;
+    await ctx.db.patch(args.fixtureId, patch);
+    return null;
+  },
+});
+
+// browser-called — gate with requireAdmin, like setGrade
+export const archiveFixture = mutation({
+  args: {
+    fixtureId: v.id("benchmarkFixtures"),
+    archived: v.boolean(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const fixture = await ctx.db.get(args.fixtureId);
+    if (!fixture) throw new Error("Fixture not found");
+    await ctx.db.patch(args.fixtureId, { archived: args.archived });
+    return null;
+  },
+});
+
+// no auth — invoked from local Node CLI, like createGroup. Idempotent on slug.
+export const seedFixtures = mutation({
+  args: {
+    fixtures: v.array(
+      v.object({
+        slug: v.string(),
+        promptId: v.string(),
+        suite: v.string(),
+        label: v.string(),
+        vars: v.record(v.string(), v.string()),
+      }),
+    ),
+  },
+  returns: v.object({ inserted: v.number(), skipped: v.number() }),
+  handler: async (ctx, args) => {
+    let inserted = 0;
+    let skipped = 0;
+    for (const fixture of args.fixtures) {
+      const existing = await ctx.db
+        .query("benchmarkFixtures")
+        .withIndex("by_slug", (q) => q.eq("slug", fixture.slug))
+        .first();
+      if (existing) {
+        skipped += 1;
+        continue;
+      }
+      await ctx.db.insert("benchmarkFixtures", {
+        slug: fixture.slug,
+        promptId: fixture.promptId,
+        suite: fixture.suite,
+        label: fixture.label,
+        vars: fixture.vars,
+        createdBy: "seed",
+      });
+      inserted += 1;
+    }
+    return { inserted, skipped };
+  },
+});
