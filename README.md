@@ -18,9 +18,7 @@ language finally reads like a book.
 [![Tailwind v4](https://img.shields.io/badge/Tailwind_v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 
-<!-- SCREENSHOT: the reader, mid-chapter, with a margin gloss open.
-     This is the money shot — it should be the first thing anyone sees. -->
-<!-- ![The reader](docs/screenshots/reader.png) -->
+<img width="1489" height="720" alt="image" src="https://github.com/user-attachments/assets/e63bd276-f835-4d67-ac68-28fcfc61ac76" />
 
 </div>
 
@@ -52,9 +50,8 @@ it appears, because it *is* doing something different each time. That's not a gl
 It's closer to what a good critical edition does in its margins — which is where the
 design language comes from.
 
-<!-- SCREENSHOT: a single glossed term expanded, showing general vs in-context.
-     Close crop — this is the core idea in one image. -->
-<!-- ![A gloss](docs/screenshots/gloss.png) -->
+
+<img width="1489" height="732" alt="image" src="https://github.com/user-attachments/assets/50801f8c-ef27-4ad3-92af-f7a6e9c916cf" />
 
 ---
 
@@ -77,9 +74,8 @@ round-robins across the videos in that style so a long chapter doesn't loop.
 **Highlights, notes, and shareable readings.** Mark passages, keep notes, share a reading
 by link.
 
-<!-- SCREENSHOT: the library / browse view — shows the typographic book covers.
-     Good second image; the covers carry the design language well. -->
-<!-- ![The library](docs/screenshots/library.png) -->
+<img width="1425" height="757" alt="image" src="https://github.com/user-attachments/assets/9ae3cda9-d3b7-4486-8a18-ac330d3da232" />
+
 
 ---
 
