@@ -102,10 +102,13 @@ export const FIXTURES: Fixture[] = [
   // needs {authorShortName} and {sectionContent} (the same format the batched
   // production pipeline builds: "[sectionKey]:\n<content>").
   {
+    // NOTE: the passage below is original prose written for this fixture in the
+    // style of contemporary metaphysics — it is not quoted from any source.
+    // The fixture id is kept stable so historical benchmark runs stay comparable.
     id: "iad-hart-wonder-v1",
     suite: "definitions",
     promptId: "identify-and-define",
-    label: "Identify & define: short Hart passage on wonder & contingency",
+    label: "Identify & define: original passage on wonder & contingency",
     vars: {
       authorShortName: "Hart",
       sectionContent: [

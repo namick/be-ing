@@ -5,7 +5,7 @@ import { api } from "../../../convex/_generated/api";
 import { useState } from "react";
 
 export default function SeedPage() {
-  const seedMutation = useMutation(api.seed.seedHartContent);
+  const seedMutation = useMutation(api.seed.seedDemoContent);
   const [status, setStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -30,8 +30,9 @@ export default function SeedPage() {
     <div className="flex min-h-screen flex-col items-center justify-center bg-stone-50 gap-6">
       <h1 className="text-2xl font-bold text-stone-900">Seed Database</h1>
       <p className="text-stone-500 max-w-md text-center">
-        Populate the database with sample content from David Bentley Hart&apos;s &ldquo;The
-        Experience of God&rdquo; for development testing.
+        Populate the database with sample content from Plato&apos;s
+        &ldquo;Theaetetus&rdquo; (trans. Jowett, public domain) for development
+        testing.
       </p>
       <button
         onClick={handleSeed}
