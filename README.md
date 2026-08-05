@@ -4,6 +4,10 @@ A philosophy reading platform with scroll-driven video crossfade, proximity-base
 
 Built with Next.js, Convex, Clerk, and Tailwind CSS.
 
+> **Source-available, not open source.** This repo is public as a portfolio and
+> reference work. All rights reserved — see [LICENSE](LICENSE). Read it, learn
+> from it; please don't ship it.
+
 ## Getting Started
 
 ### Prerequisites

@@ -8,9 +8,10 @@ This document describes all the CLI tools available for importing, processing, a
 - `NEXT_PUBLIC_CONVEX_URL` must be set (in `.env.local` or exported)
 - Claude Code must be installed for AI processing steps
 
-Export the Convex URL before running commands:
+Export the Convex URL before running commands (find yours in the Convex
+dashboard, or copy it from `.env.local`):
 ```bash
-export NEXT_PUBLIC_CONVEX_URL=https://greedy-crab-587.convex.cloud
+export NEXT_PUBLIC_CONVEX_URL=https://YOUR-DEPLOYMENT.convex.cloud
 ```
 
 ## Pipeline Overview
