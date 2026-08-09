@@ -19,12 +19,15 @@ export type VerificationResult = {
 };
 
 /**
- * Regex to find definition links in markdown: [text](#def-...)
+ * Regex to find in-page links in markdown: [text](#anchor)
  * Captures the link text and the anchor ID (the part after #).
- * Only matches anchors starting with "def-" to avoid false positives
- * on regular markdown links.
+ *
+ * Deliberately matches *any* fragment target, not just `#def-...`: an anchor
+ * that lost its `def-` prefix is exactly the kind of dead link this check
+ * exists to catch, and a `def-`-only pattern would skip right past it. Links
+ * pointing at a section key are filtered out below — the reader resolves those.
  */
-const DEF_LINK_REGEX = /\[([^\]]+)\]\(#(def-[a-z0-9-]+)\)/g;
+const FRAGMENT_LINK_REGEX = /\[([^\]]*)\]\(#([^)\s]+)\)/g;
 
 /**
  * Verifies that every `[term](#def-slug)` link in the processed markdown
@@ -42,12 +45,20 @@ export function verifyLinks(
     linkText: string;
   }> = [];
 
+  // The reader serves section keys from the same content map as definition
+  // anchors, so a link to one is a working link, not a missing definition.
+  const sectionKeys = new Set(sections.map((s) => s.sectionKey));
+
   for (const section of sections) {
     let match: RegExpExecArray | null;
-    const regex = new RegExp(DEF_LINK_REGEX.source, DEF_LINK_REGEX.flags);
+    const regex = new RegExp(
+      FRAGMENT_LINK_REGEX.source,
+      FRAGMENT_LINK_REGEX.flags,
+    );
     while ((match = regex.exec(section.markdownContent)) !== null) {
       const linkText = match[1];
       const anchorId = match[2];
+      if (sectionKeys.has(anchorId)) continue;
       const key = `${section.sectionKey}::${anchorId}`;
       if (!linksInMarkdown.has(key)) {
         linksInMarkdown.add(key);
