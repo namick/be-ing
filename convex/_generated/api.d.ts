@@ -24,6 +24,7 @@ import type * as library from "../library.js";
 import type * as lookup from "../lookup.js";
 import type * as processing from "../processing.js";
 import type * as reading from "../reading.js";
+import type * as repair from "../repair.js";
 import type * as review from "../review.js";
 import type * as sections from "../sections.js";
 import type * as seed from "../seed.js";
@@ -56,6 +57,7 @@ declare const fullApi: ApiFromModules<{
   lookup: typeof lookup;
   processing: typeof processing;
   reading: typeof reading;
+  repair: typeof repair;
   review: typeof review;
   sections: typeof sections;
   seed: typeof seed;

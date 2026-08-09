@@ -18,6 +18,7 @@
     "lookup": "tsx --env-file-if-exists=.env.local cli/lib/lookup.ts",
     "generate-definitions": "tsx --env-file-if-exists=.env.local cli/generate-definitions.ts",
     "review-book": "tsx --env-file-if-exists=.env.local cli/review-book.ts",
+    "repair-anchors": "tsx --env-file-if-exists=.env.local cli/repair-anchors.ts",
     "upload-video": "tsx --env-file-if-exists=.env.local cli/upload-video.ts",
     "sync-to-prod": "tsx --env-file-if-exists=.env.local cli/sync-to-prod.ts",
     "test-definitions": "tsx --env-file-if-exists=.env.local cli/test-definitions.ts",
