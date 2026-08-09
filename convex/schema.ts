@@ -1,6 +1,12 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+/** Resume point for a walk over an `order`-indexed table. See convex/stats.ts. */
+const orderCursor = v.object({
+  order: v.union(v.number(), v.null()),
+  skip: v.number(),
+});
+
 export default defineSchema({
   books: defineTable({
     title: v.string(),
@@ -228,6 +234,40 @@ export default defineSchema({
   })
     .index("by_chapter", ["chapterId"])
     .index("by_status", ["status"]),
+
+  // Resumable state for a book's stats recalculation. One row per in-flight
+  // book; deleted when the job finishes. See convex/stats.ts.
+  statsJobs: defineTable({
+    bookId: v.id("books"),
+    // Cursors into chapters (book-wide) and sections (within pendingChapterId).
+    // `order` is the index position reached, null to start from the beginning;
+    // `skip` is how many documents sharing that order have been handled.
+    chapterCursor: orderCursor,
+    sectionCursor: orderCursor,
+    // Chapter whose sections are only partly counted. Its "completed" flag is
+    // cached so resuming does not have to re-read the chapter document.
+    pendingChapterId: v.optional(v.id("chapters")),
+    pendingChapterCompleted: v.optional(v.boolean()),
+    // Counts accumulated so far; copied onto the book by the final chunk.
+    chapterCount: v.number(),
+    contentChapterCount: v.number(),
+    completedChapterCount: v.number(),
+    sectionCount: v.number(),
+    completedSectionCount: v.number(),
+    // Set when another recalculation is requested while this job is running.
+    // The job starts over rather than a second job running alongside it.
+    restartRequested: v.boolean(),
+    updatedAt: v.number(),
+  }).index("by_book", ["bookId"]),
+
+  // Definition ids a statsJob has already seen, with the subset that has a real
+  // description. Sharded to stay well under Convex's array-length and document
+  // size limits on books with many definitions.
+  statsJobDefinitions: defineTable({
+    jobId: v.id("statsJobs"),
+    definitionIds: v.array(v.string()),
+    definedIds: v.array(v.string()),
+  }).index("by_job", ["jobId"]),
 
   benchmarkGroups: defineTable({
     label: v.string(),
