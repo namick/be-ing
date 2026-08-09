@@ -181,13 +181,13 @@ describe("verifyLinks", () => {
     expect(result.unusedOccurrences).toEqual([]);
   });
 
-  it("does not false-positive on anchor links that don't start with def-", () => {
+  it("does not false-positive on links that point at a section", () => {
     const sections = [
       {
         sectionKey: "s1",
-        markdownContent:
-          'Jump to [section two](#section-two) or [the top](#top).',
+        markdownContent: 'Jump to [section two](#section-two).',
       },
+      { sectionKey: "section-two", markdownContent: "The second section." },
     ];
     const definitions: Array<{
       term: string;
@@ -204,6 +204,39 @@ describe("verifyLinks", () => {
     expect(result.isValid).toBe(true);
     expect(result.missingDefinitions).toEqual([]);
     expect(result.unusedOccurrences).toEqual([]);
+  });
+
+  it("catches a definition link that lost its def- prefix", () => {
+    const sections = [
+      {
+        sectionKey: "s1",
+        markdownContent: 'A [substance](#substance) is self-caused.',
+      },
+    ];
+    const definitions = [
+      {
+        term: "Substance",
+        slug: "substance",
+        occurrences: [
+          { sectionKey: "s1", anchorId: "def-substance", inContext: "..." },
+        ],
+      },
+    ];
+
+    const result = verifyLinks(sections, definitions);
+
+    expect(result.isValid).toBe(false);
+    expect(result.missingDefinitions).toEqual([
+      { sectionKey: "s1", anchorId: "substance", linkText: "substance" },
+    ]);
+    expect(result.unusedOccurrences).toEqual([
+      {
+        term: "Substance",
+        slug: "substance",
+        sectionKey: "s1",
+        anchorId: "def-substance",
+      },
+    ]);
   });
 
   it("reports both missing definitions and unused occurrences together", () => {
